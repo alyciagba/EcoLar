@@ -8,6 +8,14 @@ import type {
   ProjectWorkType,
 } from "../../repositories/projectsRepository";
 import { GOAL_LABELS, WORK_TYPE_LABELS } from "../../utils/formatters";
+import {
+  formatInitialNumber,
+  parseDecimalInput,
+  parseIntegerInput,
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
+} from "../../utils/numericInput";
+import { StyledSelect } from "../common/StyledSelect";
 
 const PRIORITY_OPTIONS = [
   { id: "menor_custo", label: "Menor custo" },
@@ -90,6 +98,15 @@ export function ProjectFormModal({
   const [form, setForm] = useState<ProjectFormInput>(() =>
     buildInitialForm(initialProject)
   );
+  const [areaInput, setAreaInput] = useState<string>(() =>
+    formatInitialNumber(buildInitialForm(initialProject).area_m2)
+  );
+  const [budgetInput, setBudgetInput] = useState<string>(() =>
+    formatInitialNumber(buildInitialForm(initialProject).total_budget)
+  );
+  const [beneficiariesInput, setBeneficiariesInput] = useState<string>(() =>
+    formatInitialNumber(buildInitialForm(initialProject).beneficiaries_count)
+  );
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -106,6 +123,10 @@ export function ProjectFormModal({
     if (submitting) return;
     setErrorMessage(null);
 
+    const parsedArea = parseDecimalInput(areaInput);
+    const parsedBudget = parseDecimalInput(budgetInput);
+    const parsedBeneficiaries = parseIntegerInput(beneficiariesInput);
+
     if (!form.name.trim()) {
       setErrorMessage("Informe o nome da obra.");
       return;
@@ -118,26 +139,33 @@ export function ProjectFormModal({
       setErrorMessage("Selecione um estado (UF) válido.");
       return;
     }
-    if (!Number.isFinite(form.area_m2) || form.area_m2 <= 0) {
+    if (parsedArea === null || parsedArea <= 0) {
       setErrorMessage("A área da obra deve ser maior que zero.");
       return;
     }
-    if (!Number.isFinite(form.total_budget) || form.total_budget < 0) {
-      setErrorMessage("O orçamento total não pode ser negativo.");
+    if (parsedBudget === null || parsedBudget < 0) {
+      setErrorMessage("O orçamento total deve ser zero ou positivo.");
       return;
     }
     if (form.expected_end_date && form.expected_end_date < form.start_date) {
       setErrorMessage("A previsão de conclusão não pode ser anterior à data de início.");
       return;
     }
-    if (!Number.isInteger(form.beneficiaries_count) || form.beneficiaries_count < 1) {
+    if (parsedBeneficiaries === null || parsedBeneficiaries < 1) {
       setErrorMessage("Informe ao menos 1 beneficiário.");
       return;
     }
 
+    const normalizedForm: ProjectFormInput = {
+      ...form,
+      area_m2: parsedArea,
+      total_budget: parsedBudget,
+      beneficiaries_count: parsedBeneficiaries,
+    };
+
     setSubmitting(true);
     try {
-      await onSubmit(form, goToPlanning);
+      await onSubmit(normalizedForm, goToPlanning);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -205,38 +233,36 @@ export function ProjectFormModal({
 
             <div>
               <label className="mb-1 block text-xs font-semibold">Tipo de obra *</label>
-              <select
+              <StyledSelect
                 value={form.work_type}
                 onChange={(e) =>
                   setForm({ ...form, work_type: e.target.value as ProjectWorkType })
                 }
-                className={inputClass}
               >
                 {Object.entries(WORK_TYPE_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold">
                 Objetivo principal *
               </label>
-              <select
+              <StyledSelect
                 value={form.main_goal}
                 onChange={(e) =>
                   setForm({ ...form, main_goal: e.target.value as ProjectMainGoal })
                 }
-                className={inputClass}
               >
                 {Object.entries(GOAL_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -244,14 +270,11 @@ export function ProjectFormModal({
                 Área estimada (m²) *
               </label>
               <input
-                type="number"
-                required
-                min={1}
-                step="0.5"
-                value={form.area_m2}
-                onChange={(e) =>
-                  setForm({ ...form, area_m2: Number(e.target.value) || 0 })
-                }
+                type="text"
+                inputMode="decimal"
+                value={areaInput}
+                onChange={(e) => setAreaInput(sanitizeDecimalInput(e.target.value))}
+                placeholder="Ex.: 75 ou 75,5"
                 className={`${inputClass} font-mono tabular-nums`}
               />
             </div>
@@ -261,14 +284,11 @@ export function ProjectFormModal({
                 Orçamento planejado (R$) *
               </label>
               <input
-                type="number"
-                required
-                min={0}
-                step="100"
-                value={form.total_budget}
-                onChange={(e) =>
-                  setForm({ ...form, total_budget: Number(e.target.value) || 0 })
-                }
+                type="text"
+                inputMode="decimal"
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(sanitizeDecimalInput(e.target.value))}
+                placeholder="Ex.: 80000"
                 className={`${inputClass} font-mono tabular-nums`}
               />
             </div>
@@ -287,17 +307,16 @@ export function ProjectFormModal({
 
             <div>
               <label className="mb-1 block text-xs font-semibold">Estado (UF) *</label>
-              <select
+              <StyledSelect
                 value={form.state_uf}
                 onChange={(e) => setForm({ ...form, state_uf: e.target.value })}
-                className={inputClass}
               >
                 {BRAZIL_UFS.map((uf) => (
                   <option key={uf} value={uf}>
                     {uf}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div className="sm:col-span-2">
@@ -345,7 +364,7 @@ export function ProjectFormModal({
               <label className="mb-1 block text-xs font-semibold">
                 Projeto arquitetônico
               </label>
-              <select
+              <StyledSelect
                 value={form.architectural_plan_level}
                 onChange={(e) =>
                   setForm({
@@ -353,12 +372,11 @@ export function ProjectFormModal({
                     architectural_plan_level: e.target.value as ArchitecturalPlanLevel,
                   })
                 }
-                className={inputClass}
               >
                 <option value="sim_completo">Sim, projeto completo</option>
                 <option value="basico">Projeto básico / croqui</option>
                 <option value="nao">Ainda não possui projeto</option>
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -366,17 +384,13 @@ export function ProjectFormModal({
                 Pessoas beneficiadas *
               </label>
               <input
-                type="number"
-                required
-                min={1}
-                max={100}
-                value={form.beneficiaries_count}
+                type="text"
+                inputMode="numeric"
+                value={beneficiariesInput}
                 onChange={(e) =>
-                  setForm({
-                    ...form,
-                    beneficiaries_count: Math.max(1, Math.round(Number(e.target.value) || 1)),
-                  })
+                  setBeneficiariesInput(sanitizeIntegerInput(e.target.value))
                 }
+                placeholder="Ex.: 3"
                 className={`${inputClass} font-mono tabular-nums`}
               />
             </div>

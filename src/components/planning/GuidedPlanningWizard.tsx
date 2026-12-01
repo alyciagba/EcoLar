@@ -40,6 +40,14 @@ import {
   type ProposalGeneratorMode,
 } from "../../services/planningService";
 import { formatBRL, GOAL_LABELS, WORK_TYPE_LABELS } from "../../utils/formatters";
+import {
+  formatInitialNumber,
+  parseDecimalInput,
+  parseIntegerInput,
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
+} from "../../utils/numericInput";
+import { StyledSelect } from "../common/StyledSelect";
 import { ProposalComparisonView } from "./ProposalComparisonView";
 
 interface GuidedPlanningWizardProps {
@@ -68,6 +76,22 @@ export function GuidedPlanningWizard({
 
   const [form, setForm] = useState<PlanningQuestionnaireInput>(() =>
     buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot)
+  );
+  const [areaInput, setAreaInput] = useState<string>(() =>
+    formatInitialNumber(
+      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).area_m2
+    )
+  );
+  const [budgetInput, setBudgetInput] = useState<string>(() =>
+    formatInitialNumber(
+      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).total_budget
+    )
+  );
+  const [beneficiariesInput, setBeneficiariesInput] = useState<string>(() =>
+    formatInitialNumber(
+      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot)
+        .beneficiaries_count
+    )
   );
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -104,12 +128,57 @@ export function GuidedPlanningWizard({
     setStepError(null);
   };
 
+  const buildValidatedFormForStep = (
+    targetStep: 1 | 2 | 3 | 4
+  ): { form: PlanningQuestionnaireInput; error: string | null } => {
+    const parsedArea = parseDecimalInput(areaInput);
+    const parsedBudget = parseDecimalInput(budgetInput);
+    const parsedBeneficiaries = parseIntegerInput(beneficiariesInput);
+
+    if ((targetStep === 1 || targetStep === 4) && (parsedArea === null || parsedArea <= 0)) {
+      return {
+        form,
+        error: "Informe uma área estimada (m²) maior que zero.",
+      };
+    }
+
+    if (targetStep === 2 || targetStep === 4) {
+      if (parsedBudget === null || parsedBudget < 0) {
+        return {
+          form,
+          error: "Informe o orçamento total previsto (zero ou positivo).",
+        };
+      }
+      if (
+        parsedBeneficiaries === null ||
+        parsedBeneficiaries < 1 ||
+        parsedBeneficiaries > 500
+      ) {
+        return {
+          form,
+          error: "Informe quantas pessoas serão beneficiadas (entre 1 e 500).",
+        };
+      }
+    }
+
+    const nextForm: PlanningQuestionnaireInput = {
+      ...form,
+      area_m2: parsedArea ?? form.area_m2,
+      total_budget: parsedBudget ?? form.total_budget,
+      beneficiaries_count: parsedBeneficiaries ?? form.beneficiaries_count,
+    };
+
+    const err = validatePlanningStep(targetStep, nextForm);
+    return { form: nextForm, error: err };
+  };
+
   const handleNext = () => {
-    const err = validatePlanningStep(step, form);
-    if (err) {
-      setStepError(err);
+    const { form: syncedForm, error } = buildValidatedFormForStep(step);
+    if (error) {
+      setStepError(error);
       return;
     }
+    setForm(syncedForm);
     setStepError(null);
     if (step < 4) {
       setStep((prev) => (prev + 1) as 1 | 2 | 3 | 4);
@@ -124,27 +193,28 @@ export function GuidedPlanningWizard({
   };
 
   const handleGenerateProposals = async () => {
-    const err = validatePlanningStep(4, form);
-    if (err) {
-      setStepError(err);
+    const { form: syncedForm, error } = buildValidatedFormForStep(4);
+    if (error) {
+      setStepError(error);
       return;
     }
+    setForm(syncedForm);
 
     setStepError(null);
     setActivationError(null);
     setIsGenerating(true);
 
     try {
-      const response = await requestPlanningProposals(form);
+      const response = await requestPlanningProposals(syncedForm);
       setGeneratedProposals(response.proposals);
       setGeneratedBy(response.generated_by);
       setFallbackReason(response.fallback_reason);
       // Sugere abordagem mais alinhada ao objetivo principal como seleção inicial
-      if (form.main_goal === "economizar" || form.main_goal === "evitar_desperdicio") {
+      if (syncedForm.main_goal === "economizar" || syncedForm.main_goal === "evitar_desperdicio") {
         setSelectedApproach("economica");
       } else if (
-        form.main_goal === "reduzir_impacto" ||
-        form.main_goal === "conforto_termico"
+        syncedForm.main_goal === "reduzir_impacto" ||
+        syncedForm.main_goal === "conforto_termico"
       ) {
         setSelectedApproach("sustentavel");
       } else {
@@ -325,8 +395,8 @@ export function GuidedPlanningWizard({
                           onClick={() => updateField("work_type", value)}
                           className={`min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                             active
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200"
-                              : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              ? "border-emerald-600 bg-emerald-50/90 text-emerald-900 shadow-2xs ring-2 ring-emerald-600/15 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-500/20"
+                              : "border-slate-200/90 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-slate-800/80"
                           }`}
                         >
                           {label}
@@ -378,18 +448,17 @@ export function GuidedPlanningWizard({
                 >
                   Estado (UF) *
                 </label>
-                <select
+                <StyledSelect
                   id="plan-uf"
                   value={form.state_uf}
                   onChange={(e) => updateField("state_uf", e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {BRAZIL_UFS.map((uf) => (
                     <option key={uf} value={uf}>
                       {uf}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
 
               <div className="sm:col-span-2">
@@ -416,18 +485,17 @@ export function GuidedPlanningWizard({
                 >
                   Tipo de terreno *
                 </label>
-                <select
+                <StyledSelect
                   id="plan-terrain"
                   value={form.terrain_type}
                   onChange={(e) => updateField("terrain_type", e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {TERRAIN_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
 
               <div>
@@ -439,12 +507,16 @@ export function GuidedPlanningWizard({
                 </label>
                 <input
                   id="plan-area"
-                  type="number"
-                  min={1}
-                  step="0.5"
-                  value={Number.isFinite(form.area_m2) ? form.area_m2 : ""}
-                  onChange={(e) => updateField("area_m2", Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  type="text"
+                  inputMode="decimal"
+                  value={areaInput}
+                  onChange={(e) => {
+                    const sanitized = sanitizeDecimalInput(e.target.value);
+                    setAreaInput(sanitized);
+                    setStepError(null);
+                  }}
+                  placeholder="Ex.: 75 ou 75,5"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
                 />
               </div>
             </div>
@@ -474,12 +546,15 @@ export function GuidedPlanningWizard({
                 </label>
                 <input
                   id="plan-budget"
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={Number.isFinite(form.total_budget) ? form.total_budget : ""}
-                  onChange={(e) => updateField("total_budget", Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  type="text"
+                  inputMode="decimal"
+                  value={budgetInput}
+                  onChange={(e) => {
+                    setBudgetInput(sanitizeDecimalInput(e.target.value));
+                    setStepError(null);
+                  }}
+                  placeholder="Ex.: 90000 ou 90000,50"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
                 />
               </div>
 
@@ -492,16 +567,15 @@ export function GuidedPlanningWizard({
                 </label>
                 <input
                   id="plan-beneficiaries"
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={
-                    Number.isFinite(form.beneficiaries_count) ? form.beneficiaries_count : 1
-                  }
-                  onChange={(e) =>
-                    updateField("beneficiaries_count", Math.max(1, Math.round(Number(e.target.value))))
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  type="text"
+                  inputMode="numeric"
+                  value={beneficiariesInput}
+                  onChange={(e) => {
+                    setBeneficiariesInput(sanitizeIntegerInput(e.target.value));
+                    setStepError(null);
+                  }}
+                  placeholder="Ex.: 4"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
                 />
               </div>
 
@@ -554,8 +628,8 @@ export function GuidedPlanningWizard({
                           onClick={() => updateField("architectural_plan_level", value)}
                           className={`min-h-11 cursor-pointer rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition ${
                             active
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200"
-                              : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              ? "border-emerald-600 bg-emerald-50/90 text-emerald-900 shadow-2xs ring-2 ring-emerald-600/15 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-500/20"
+                              : "border-slate-200/90 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-slate-800/80"
                           }`}
                         >
                           {label}
@@ -585,8 +659,8 @@ export function GuidedPlanningWizard({
                         onClick={() => updateField(infra.key, !checked)}
                         className={`flex min-h-11 cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
                           checked
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200"
-                            : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                            ? "border-emerald-600 bg-emerald-50/90 text-emerald-900 shadow-2xs ring-2 ring-emerald-600/15 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-500/20"
+                            : "border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:bg-slate-800/80"
                         }`}
                       >
                         <span className="inline-flex items-center gap-2">
@@ -594,10 +668,10 @@ export function GuidedPlanningWizard({
                           {infra.label}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] ${
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                             checked
-                              ? "bg-emerald-700 text-white"
-                              : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                              ? "bg-emerald-700 text-white dark:bg-emerald-600"
+                              : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
                           }`}
                         >
                           {checked ? "Sim" : "Não"}
@@ -639,8 +713,8 @@ export function GuidedPlanningWizard({
                         onClick={() => updateField("main_goal", value)}
                         className={`flex min-h-11 cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition ${
                           active
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200"
-                            : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            ? "border-emerald-600 bg-emerald-50/90 text-emerald-900 shadow-2xs ring-2 ring-emerald-600/15 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-500/20"
+                            : "border-slate-200/90 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-slate-800/80"
                         }`}
                       >
                         <span>{label}</span>
@@ -666,8 +740,8 @@ export function GuidedPlanningWizard({
                       onClick={() => togglePriority(opt.id)}
                       className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                         selected
-                          ? "border-emerald-600 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600"
-                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          ? "border-emerald-600 bg-emerald-700 text-white shadow-2xs dark:border-emerald-500 dark:bg-emerald-600"
+                          : "border-slate-200/90 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-slate-800"
                       }`}
                     >
                       {selected && <Check className="h-3.5 w-3.5" />}

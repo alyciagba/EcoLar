@@ -31,7 +31,13 @@ import {
   validateDiaryPhotoFile,
 } from "../../services/diaryPhotos";
 import { SafeConstructionImage } from "../SafeConstructionImage";
+import { StyledSelect } from "../common/StyledSelect";
 import { formatBRL, STAGE_OPTIONS } from "../../utils/formatters";
+import {
+  formatInitialNumber,
+  parseDecimalInput,
+  sanitizeDecimalInput,
+} from "../../utils/numericInput";
 
 interface DiaryTabProps {
   userId: string;
@@ -99,6 +105,7 @@ export function DiaryTab({
   const [formOpen, setFormOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<DiaryEntryRow | null>(null);
   const [form, setForm] = useState<DiaryEntryInput>(() => buildEmptyForm(stages));
+  const [amountInput, setAmountInput] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
@@ -127,6 +134,7 @@ export function DiaryTab({
     setEditingEntry(null);
     setRemoveExistingPhoto(false);
     setForm(buildEmptyForm(stages));
+    setAmountInput("");
     setFormError(null);
     setFormOpen(true);
   };
@@ -136,6 +144,8 @@ export function DiaryTab({
     setEditingEntry(entry);
     setRemoveExistingPhoto(false);
     setForm(buildFormFromEntry(entry));
+    const amt = Number(entry.amount_spent ?? 0);
+    setAmountInput(amt > 0 ? formatInitialNumber(amt) : "");
     setFormError(null);
     setFormOpen(true);
   };
@@ -209,6 +219,18 @@ export function DiaryTab({
       return;
     }
 
+    const parsedAmount =
+      amountInput.trim().length === 0 ? 0 : parseDecimalInput(amountInput);
+    if (parsedAmount === null || parsedAmount < 0) {
+      setFormError("O valor total gasto deve ser zero ou positivo.");
+      return;
+    }
+
+    const submissionInput: DiaryEntryInput = {
+      ...form,
+      amount_spent: parsedAmount,
+    };
+
     setSubmitting(true);
     try {
       if (editingEntry) {
@@ -216,7 +238,7 @@ export function DiaryTab({
           userId,
           projectId,
           existingEntry: editingEntry,
-          input: form,
+          input: submissionInput,
           photoFile,
           removeExistingPhoto,
         });
@@ -225,7 +247,7 @@ export function DiaryTab({
         await createDiaryEntry({
           userId,
           projectId,
-          input: form,
+          input: submissionInput,
           photoFile,
         });
         onNotify("Novo registro salvo no Diário da Obra.");
@@ -340,11 +362,10 @@ export function DiaryTab({
               >
                 Etapa relacionada *
               </label>
-              <select
+              <StyledSelect
                 id="diary-stage"
                 value={form.stage_id ?? form.stage_label}
                 onChange={(e) => handleStageSelect(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {stages.length > 0
                   ? stages.map((st) => (
@@ -357,7 +378,7 @@ export function DiaryTab({
                         {name}
                       </option>
                     ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -367,7 +388,7 @@ export function DiaryTab({
               >
                 Clima observado
               </label>
-              <select
+              <StyledSelect
                 id="diary-weather"
                 value={form.weather_observed}
                 onChange={(e) =>
@@ -376,7 +397,6 @@ export function DiaryTab({
                     weather_observed: e.target.value as DiaryWeatherObserved,
                   }))
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {(Object.entries(DIARY_WEATHER_LABELS) as [DiaryWeatherObserved, string][]).map(
                   ([val, label]) => (
@@ -385,7 +405,7 @@ export function DiaryTab({
                     </option>
                   )
                 )}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -397,14 +417,12 @@ export function DiaryTab({
               </label>
               <input
                 id="diary-amount"
-                type="number"
-                min={0}
-                step="0.01"
-                value={Number.isFinite(form.amount_spent) ? form.amount_spent : 0}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, amount_spent: Number(e.target.value) }))
-                }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                type="text"
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
+                placeholder="0,00 (deixe vazio se sem gasto)"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
               />
             </div>
 
@@ -415,7 +433,7 @@ export function DiaryTab({
               >
                 Categoria da despesa
               </label>
-              <select
+              <StyledSelect
                 id="diary-category"
                 value={form.expense_category}
                 onChange={(e) =>
@@ -424,14 +442,13 @@ export function DiaryTab({
                     expense_category: e.target.value as DiaryExpenseCategory,
                   }))
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {DIARY_EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
                     {cat.label}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -441,7 +458,7 @@ export function DiaryTab({
               >
                 Desperdício percebido
               </label>
-              <select
+              <StyledSelect
                 id="diary-waste"
                 value={form.perceived_waste}
                 onChange={(e) =>
@@ -450,7 +467,6 @@ export function DiaryTab({
                     perceived_waste: e.target.value as DiaryPerceivedWaste,
                   }))
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {(Object.entries(DIARY_WASTE_LABELS) as [DiaryPerceivedWaste, string][]).map(
                   ([val, label]) => (
@@ -459,7 +475,7 @@ export function DiaryTab({
                     </option>
                   )
                 )}
-              </select>
+              </StyledSelect>
             </div>
 
             <div className="sm:col-span-2 lg:col-span-3">

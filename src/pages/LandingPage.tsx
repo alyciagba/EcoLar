@@ -4,11 +4,42 @@ import {
   CheckCircle2,
   ClipboardList,
   CloudSun,
+  Droplets,
   Hammer,
+  HeartHandshake,
   Leaf,
+  Recycle,
   ShieldCheck,
+  Sprout,
   Wallet,
 } from "lucide-react";
+
+const SOCIOENVIRONMENTAL_COMMITMENTS = [
+  {
+    icon: Sprout,
+    title: "Construção residencial consciente",
+    description:
+      "Decisões de projeto, ventilação, cobertura e escolha de materiais orientadas ao clima local e ao bem-estar duradouro de quem vai morar no espaço.",
+  },
+  {
+    icon: Recycle,
+    title: "Combate prático ao desperdício",
+    description:
+      "Compras planejadas por etapa, estoque protegido no canteiro e acompanhamento do desperdício percebido para evitar perdas de insumos e geração excessiva de entulho.",
+  },
+  {
+    icon: Droplets,
+    title: "Uso inteligente de água e energia",
+    description:
+      "Recomendações contextuais de captação de chuva, conforto térmico passivo e eficiência hidráulica e elétrica pensadas para a realidade de cada obra.",
+  },
+  {
+    icon: HeartHandshake,
+    title: "Sustentabilidade acessível às famílias",
+    description:
+      "Construir com responsabilidade ambiental não precisa ser privilégio: o EcoLar ajuda a equilibrar orçamento real, qualidade e economia no dia a dia.",
+  },
+];
 
 const PILLARS = [
   {
@@ -38,9 +69,9 @@ const PILLARS = [
 ];
 
 const AUDIENCE_ITEMS = [
-  "Famílias construindo ou reformando que precisam organizar orçamento e etapas sem perder o controle dos gastos.",
-  "Pessoas que buscam escolhas mais sustentáveis e econômicas com orientações práticas e transparentes.",
-  "Quem quer substituir planilhas soltas e anotações dispersas por um acompanhamento único, privado e confiável.",
+  "Famílias construindo ou reformando que desejam moradias mais saudáveis, econômicas e conscientes sem perder o controle do orçamento.",
+  "Pessoas que buscam reduzir desperdício de materiais e adotar soluções práticas de água, energia e conforto térmico com total transparência.",
+  "Quem quer substituir planilhas soltas e anotações dispersas por um acompanhamento único, privado e alinhado à realidade do canteiro.",
 ];
 
 export function LandingPage() {
@@ -86,16 +117,17 @@ export function LandingPage() {
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:px-8">
           <div className="max-w-3xl">
             <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Gestão de construções e reformas sustentáveis
+              <Sprout className="h-3.5 w-3.5" />
+              Iniciativa socioambiental para construções e reformas conscientes
             </p>
             <h1 className="mt-5 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-5xl sm:leading-tight">
-              Planeje, acompanhe e controle sua obra com clareza e dados reais.
+              Construir melhor, desperdiçar menos e tornar a moradia sustentável acessível às famílias.
             </h1>
             <p className="mt-5 text-base leading-relaxed text-slate-600 dark:text-slate-300 sm:text-lg">
-              O EcoLar reúne planejamento personalizado, etapas de execução, diário de obra,
-              controle de gastos e recomendações sustentáveis em um único ambiente — sem números
-              inventados e com total privacidade das suas informações.
+              O EcoLar nasce com um propósito socioambiental claro: apoiar famílias na construção e
+              reforma residencial consciente — reduzindo desperdício de materiais, incentivando o
+              uso inteligente de água e energia e organizando orçamento, etapas e decisões com
+              dados reais e total transparência.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -103,7 +135,7 @@ export function LandingPage() {
                 to="/cadastro"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
               >
-                Começar meu planejamento
+                Começar meu planejamento consciente
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -116,11 +148,58 @@ export function LandingPage() {
           </div>
         </section>
 
+        {/* Propósito socioambiental */}
+        <section className="border-t border-emerald-200/70 bg-emerald-50/50 py-16 dark:border-emerald-950 dark:bg-emerald-950/20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-3xl">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                <Leaf className="h-3.5 w-3.5" />
+                Nosso propósito socioambiental
+              </p>
+              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">
+                Cada obra residencial é uma oportunidade de cuidar do orçamento da família e do meio ambiente
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300 sm:text-base">
+                Mais do que acompanhar gastos e cronogramas, o EcoLar existe para democratizar boas
+                práticas de construção sustentável — aproximando planejamento responsável,
+                combate ao desperdício e conforto ambiental do dia a dia de obras reais, sempre sem
+                promessas exageradas nem indicadores inventados.
+              </p>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {SOCIOENVIRONMENTAL_COMMITMENTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <article
+                    key={item.title}
+                    className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-2xs dark:border-emerald-900/50 dark:bg-slate-900"
+                  >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <h3 className="mt-4 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400 sm:text-sm">
+                      {item.description}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* 4 pilares funcionais */}
         <section className="border-y border-slate-200 bg-white py-16 dark:border-slate-800 dark:bg-slate-900/60">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                Ferramenta prática de ponta a ponta
+              </p>
+              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
                 Como o EcoLar ajuda da primeira etapa até a conclusão
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400 sm:text-base">
@@ -218,7 +297,7 @@ export function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:px-6 lg:px-8">
           <div className="flex items-center gap-2">
             <Leaf className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-            <span>EcoLar Beta — Gestão de construções e reformas sustentáveis.</span>
+            <span>EcoLar Beta — Iniciativa socioambiental para obras residenciais conscientes.</span>
           </div>
           <div className="flex items-center gap-4">
             <Link to="/login" className="hover:text-slate-900 dark:hover:text-slate-200">

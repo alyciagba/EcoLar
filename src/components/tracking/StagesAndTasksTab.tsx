@@ -28,6 +28,8 @@ import {
   type TaskPriority,
 } from "../../repositories/tasksRepository";
 import { formatBRL } from "../../utils/formatters";
+import { sanitizeIntegerInput } from "../../utils/numericInput";
+import { StyledSelect } from "../common/StyledSelect";
 
 interface StagesAndTasksTabProps {
   userId: string;
@@ -66,7 +68,7 @@ export function StagesAndTasksTab({
   onRefresh,
   onNotify,
 }: StagesAndTasksTabProps) {
-  const [draftProgress, setDraftProgress] = useState<Record<string, number>>({});
+  const [draftProgress, setDraftProgress] = useState<Record<string, string>>({});
   const [savingStageId, setSavingStageId] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
 
@@ -85,9 +87,9 @@ export function StagesAndTasksTab({
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   useEffect(() => {
-    const initial: Record<string, number> = {};
+    const initial: Record<string, string> = {};
     for (const s of stages) {
-      initial[s.stageId] = s.progressPct;
+      initial[s.stageId] = String(s.progressPct);
     }
     setDraftProgress(initial);
   }, [stages]);
@@ -259,8 +261,10 @@ export function StagesAndTasksTab({
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {stages.map((stage) => {
-            const currentVal = draftProgress[stage.stageId] ?? stage.progressPct;
-            const dirty = currentVal !== stage.progressPct;
+            const rawDraft = draftProgress[stage.stageId] ?? String(stage.progressPct);
+            const parsedNum = rawDraft.trim() === "" ? null : Math.max(0, Math.min(100, Number.parseInt(rawDraft, 10)));
+            const sliderVal = parsedNum ?? 0;
+            const dirty = parsedNum !== null && parsedNum !== stage.progressPct;
             const statusMeta = STAGE_STATUS_META[stage.status];
             const isSaving = savingStageId === stage.stageId;
             const overBudget =
@@ -323,16 +327,17 @@ export function StagesAndTasksTab({
                     </label>
                     <div className="flex items-center gap-1">
                       <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={currentVal}
+                        type="text"
+                        inputMode="numeric"
+                        value={rawDraft}
                         onChange={(e) => {
-                          const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                          setDraftProgress((prev) => ({ ...prev, [stage.stageId]: v }));
+                          const clean = sanitizeIntegerInput(e.target.value);
+                          const clamped =
+                            clean === "" ? "" : String(Math.min(100, Number.parseInt(clean, 10)));
+                          setDraftProgress((prev) => ({ ...prev, [stage.stageId]: clamped }));
                         }}
                         aria-label={`Percentual da etapa ${stage.stageName}`}
-                        className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right font-mono text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-16 rounded-lg border border-slate-300/90 bg-white px-2 py-1 text-right font-mono text-xs font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <span className="font-mono text-xs font-semibold text-slate-500">%</span>
                     </div>
@@ -344,11 +349,11 @@ export function StagesAndTasksTab({
                     min={0}
                     max={100}
                     step={5}
-                    value={currentVal}
+                    value={sliderVal}
                     onChange={(e) =>
                       setDraftProgress((prev) => ({
                         ...prev,
-                        [stage.stageId]: Number(e.target.value),
+                        [stage.stageId]: e.target.value,
                       }))
                     }
                     className="h-2 w-full cursor-pointer accent-emerald-600"
@@ -369,8 +374,10 @@ export function StagesAndTasksTab({
 
                     <button
                       type="button"
-                      disabled={!dirty || isSaving}
-                      onClick={() => void handleSaveStage(stage.stageId, currentVal)}
+                      disabled={!dirty || isSaving || parsedNum === null}
+                      onClick={() =>
+                        parsedNum !== null && void handleSaveStage(stage.stageId, parsedNum)
+                      }
                       className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-emerald-600 dark:hover:bg-emerald-500"
                     >
                       {isSaving ? (
@@ -470,11 +477,11 @@ export function StagesAndTasksTab({
               >
                 Etapa vinculada (opcional)
               </label>
-              <select
+              <StyledSelect
                 id="task-stage"
                 value={taskStageId}
                 onChange={(e) => setTaskStageId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="py-2 text-xs"
               >
                 <option value="">Geral da obra</option>
                 {stages.map((s) => (
@@ -482,7 +489,7 @@ export function StagesAndTasksTab({
                     {s.stageName}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -493,11 +500,11 @@ export function StagesAndTasksTab({
                 >
                   Categoria
                 </label>
-                <select
+                <StyledSelect
                   id="task-category"
                   value={taskCategory}
                   onChange={(e) => setTaskCategory(e.target.value as TaskCategory)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="py-2 text-xs"
                 >
                   {(Object.entries(TASK_CATEGORY_LABELS) as [TaskCategory, string][]).map(
                     ([k, label]) => (
@@ -506,7 +513,7 @@ export function StagesAndTasksTab({
                       </option>
                     )
                   )}
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label
@@ -515,11 +522,11 @@ export function StagesAndTasksTab({
                 >
                   Prioridade
                 </label>
-                <select
+                <StyledSelect
                   id="task-priority"
                   value={taskPriority}
                   onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="py-2 text-xs"
                 >
                   {(Object.entries(TASK_PRIORITY_LABELS) as [TaskPriority, string][]).map(
                     ([k, label]) => (
@@ -528,7 +535,7 @@ export function StagesAndTasksTab({
                       </option>
                     )
                   )}
-                </select>
+                </StyledSelect>
               </div>
             </div>
 

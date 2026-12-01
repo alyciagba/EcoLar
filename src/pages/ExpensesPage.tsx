@@ -33,6 +33,12 @@ import {
 } from "../repositories/stagesRepository";
 import { aggregateExpensesByCategory } from "../services/impactCalculator";
 import { formatBRL, STAGE_OPTIONS } from "../utils/formatters";
+import {
+  formatInitialNumber,
+  parseDecimalInput,
+  sanitizeDecimalInput,
+} from "../utils/numericInput";
+import { StyledSelect } from "../components/common/StyledSelect";
 
 function buildEmptyForm(stages: StageSummaryItem[]): ManualExpenseInput {
   const activeStage =
@@ -85,6 +91,7 @@ export function ExpensesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<ProjectExpenseRow | null>(null);
   const [form, setForm] = useState<ManualExpenseInput>(() => buildEmptyForm([]));
+  const [amountInput, setAmountInput] = useState("");
   const [quantityInput, setQuantityInput] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -134,6 +141,7 @@ export function ExpensesPage() {
   const openCreateForm = () => {
     setEditingRow(null);
     setForm(buildEmptyForm(stages));
+    setAmountInput("");
     setQuantityInput("");
     setFormError(null);
     setFormOpen(true);
@@ -143,7 +151,8 @@ export function ExpensesPage() {
     if (row.origin !== "manual") return;
     setEditingRow(row);
     setForm(buildFormFromExpense(row));
-    setQuantityInput(row.quantity !== null ? String(row.quantity) : "");
+    setAmountInput(formatInitialNumber(Number(row.amount_paid)));
+    setQuantityInput(row.quantity !== null ? formatInitialNumber(Number(row.quantity)) : "");
     setFormError(null);
     setFormOpen(true);
   };
@@ -170,9 +179,15 @@ export function ExpensesPage() {
     if (!user || !activeProject) return;
     setFormError(null);
 
+    const parsedAmount = parseDecimalInput(amountInput);
+    if (parsedAmount === null || parsedAmount <= 0) {
+      setFormError("Informe um valor pago maior que zero.");
+      return;
+    }
+
     const parsedQty =
-      quantityInput.trim().length > 0 ? Number(quantityInput) : null;
-    if (parsedQty !== null && (!Number.isFinite(parsedQty) || parsedQty <= 0)) {
+      quantityInput.trim().length > 0 ? parseDecimalInput(quantityInput) : null;
+    if (quantityInput.trim().length > 0 && (parsedQty === null || parsedQty <= 0)) {
       setFormError("A quantidade deve ser maior que zero.");
       return;
     }
@@ -181,6 +196,7 @@ export function ExpensesPage() {
     try {
       const input: ManualExpenseInput = {
         ...form,
+        amount_paid: parsedAmount,
         quantity: parsedQty,
       };
       if (editingRow) {
@@ -463,16 +479,12 @@ export function ExpensesPage() {
               </label>
               <input
                 id="exp-amount"
-                type="number"
-                required
-                min={0.01}
-                step="0.01"
-                value={form.amount_paid > 0 ? form.amount_paid : ""}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, amount_paid: Number(e.target.value) }))
-                }
-                placeholder="0,00"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                type="text"
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
+                placeholder="Ex.: 1250,00"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
               />
             </div>
 
@@ -483,20 +495,19 @@ export function ExpensesPage() {
               >
                 Categoria *
               </label>
-              <select
+              <StyledSelect
                 id="exp-category"
                 value={form.category}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, category: e.target.value as ExpenseCategory }))
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
                     {cat.label}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -506,11 +517,10 @@ export function ExpensesPage() {
               >
                 Etapa relacionada *
               </label>
-              <select
+              <StyledSelect
                 id="exp-stage"
                 value={form.stage_id ?? form.stage_label}
                 onChange={(e) => handleStageSelect(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {stages.length > 0
                   ? stages.map((st) => (
@@ -523,7 +533,7 @@ export function ExpensesPage() {
                         {name}
                       </option>
                     ))}
-              </select>
+              </StyledSelect>
             </div>
 
             <div>
@@ -539,7 +549,7 @@ export function ExpensesPage() {
                 value={form.supplier}
                 onChange={(e) => setForm((p) => ({ ...p, supplier: e.target.value }))}
                 placeholder="Ex.: Depósito Central"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
               />
             </div>
 
@@ -552,13 +562,12 @@ export function ExpensesPage() {
               </label>
               <input
                 id="exp-qty"
-                type="number"
-                min={0.001}
-                step="any"
+                type="text"
+                inputMode="decimal"
                 value={quantityInput}
-                onChange={(e) => setQuantityInput(e.target.value)}
-                placeholder="Ex.: 20"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                onChange={(e) => setQuantityInput(sanitizeDecimalInput(e.target.value))}
+                placeholder="Ex.: 20 ou 2,5"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
               />
             </div>
 
@@ -795,11 +804,11 @@ export function ExpensesPage() {
                   </button>
                 ))}
 
-                <select
+                <StyledSelect
+                  variant="pill"
                   aria-label="Filtrar por categoria"
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 >
                   <option value="todas">Todas as categorias</option>
                   {EXPENSE_CATEGORIES.map((c) => (
@@ -807,7 +816,7 @@ export function ExpensesPage() {
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
             </div>
 

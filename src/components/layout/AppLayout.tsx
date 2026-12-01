@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { StyledSelect } from "../common/StyledSelect";
 
 // Exatamente as 8 seções principais definidas no Documento Mestre (Perfil fica fora, no ícone da conta)
 export const MAIN_NAV_ITEMS = [
@@ -24,7 +25,7 @@ export const MAIN_NAV_ITEMS = [
   {
     to: "/app/acompanhamento",
     label: "Acompanhamento da Obra",
-    shortLabel: "Obra",
+    shortLabel: "Acompanhar",
     icon: Hammer,
   },
   { to: "/app/gastos", label: "Gastos e Materiais", shortLabel: "Gastos", icon: Wallet },
@@ -242,12 +243,13 @@ export function AppLayout() {
                 <label htmlFor="active-project-switcher" className="sr-only">
                   Obra ativa
                 </label>
-                <select
+                <StyledSelect
+                  variant="compact"
                   id="active-project-switcher"
                   value={activeProject.id}
                   disabled={switchingProject}
                   onChange={(e) => void handleProjectChange(e.target.value)}
-                  className="max-w-[200px] cursor-pointer truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm font-semibold text-slate-900 outline-none transition hover:bg-slate-100 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 sm:max-w-[280px]"
+                  className="max-w-[200px] truncate sm:max-w-[280px]"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -259,7 +261,7 @@ export function AppLayout() {
                           : ""}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
                 <Link
                   to="/app/obras"
                   className="hidden whitespace-nowrap text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400 sm:inline"
@@ -334,8 +336,8 @@ export function AppLayout() {
                   }`
                 }
               >
-                <Icon className="h-4 w-4" />
-                <span className="truncate">{item.shortLabel}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="max-w-full truncate px-1">{item.shortLabel}</span>
               </NavLink>
             );
           })}
@@ -344,8 +346,8 @@ export function AppLayout() {
             onClick={() => setMobileDrawerOpen(true)}
             className="flex cursor-pointer flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400"
           >
-            <Menu className="h-4 w-4" />
-            <span>Mais</span>
+            <Menu className="h-4 w-4 shrink-0" />
+            <span>Menu</span>
           </button>
         </nav>
       </div>

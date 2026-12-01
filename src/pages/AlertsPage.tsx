@@ -40,6 +40,7 @@ import {
   fetchProjectWeather,
   type WeatherApiResponse,
 } from "../services/weatherService";
+import { StyledSelect } from "../components/common/StyledSelect";
 
 const SEVERITY_BADGE: Record<AlertSeverity, string> = {
   alta: "border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300",
@@ -481,11 +482,11 @@ export function AlertsPage() {
             </button>
           </div>
 
-          <select
+          <StyledSelect
+            variant="pill"
             aria-label="Filtrar alertas por tipo"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as "todos" | AlertType)}
-            className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           >
             <option value="todos">Todos os tipos</option>
             {(Object.entries(ALERT_TYPE_LABELS) as [AlertType, string][]).map(
@@ -495,7 +496,7 @@ export function AlertsPage() {
                 </option>
               )
             )}
-          </select>
+          </StyledSelect>
         </div>
 
         {loading ? (

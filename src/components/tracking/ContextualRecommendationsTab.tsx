@@ -20,6 +20,7 @@ import {
 } from "../../repositories/improvementsRepository";
 import type { ContextualRecommendationItem } from "../../services/contextualRecommendations";
 import { formatBRL, formatNumberBR } from "../../utils/formatters";
+import { parseDecimalInput, sanitizeDecimalInput } from "../../utils/numericInput";
 
 interface ContextualRecommendationsTabProps {
   userId: string;
@@ -304,13 +305,14 @@ export function ContextualRecommendationsTab({
                       </label>
                       <input
                         id={`savings-${item.slug}`}
-                        type="number"
-                        min={0}
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         value={recordedSavingsInput}
-                        onChange={(e) => setRecordedSavingsInput(e.target.value)}
-                        placeholder="Deixe vazio se ainda não mediu"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        onChange={(e) =>
+                          setRecordedSavingsInput(sanitizeDecimalInput(e.target.value))
+                        }
+                        placeholder="Ex.: 450,00 (deixe vazio se ainda não mediu)"
+                        className="w-full rounded-lg border border-slate-300/90 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <div className="flex justify-end gap-2">
                         <button
@@ -327,14 +329,11 @@ export function ContextualRecommendationsTab({
                           type="button"
                           disabled={isBusy}
                           onClick={() => {
-                            const parsed =
-                              recordedSavingsInput.trim().length > 0
-                                ? Number(recordedSavingsInput)
-                                : null;
+                            const parsed = parseDecimalInput(recordedSavingsInput);
                             void handleDecision(
                               item,
                               "implementada",
-                              parsed !== null && Number.isFinite(parsed) ? parsed : null
+                              parsed !== null && parsed >= 0 ? parsed : null
                             );
                           }}
                           className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
