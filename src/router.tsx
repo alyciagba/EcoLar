@@ -1,20 +1,48 @@
+import { Suspense, lazy, type ReactNode } from "react";
 import { Navigate, Outlet, createBrowserRouter } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
-import { LandingPage } from "./pages/LandingPage";
-import { LoginPage } from "./pages/LoginPage";
-import { SignupPage } from "./pages/SignupPage";
-import { OnboardingPage } from "./pages/OnboardingPage";
-import { HomePage } from "./pages/HomePage";
-import { MyProjectsPage } from "./pages/MyProjectsPage";
-import { PlanningPage } from "./pages/PlanningPage";
-import { TrackingPage } from "./pages/TrackingPage";
-import { ExpensesPage } from "./pages/ExpensesPage";
-import { ImpactPage } from "./pages/ImpactPage";
-import { AlertsPage } from "./pages/AlertsPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { UserProfilePage } from "./pages/UserProfilePage";
+
+const LandingPage = lazy(() =>
+  import("./pages/LandingPage").then((m) => ({ default: m.LandingPage }))
+);
+const LoginPage = lazy(() =>
+  import("./pages/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+const SignupPage = lazy(() =>
+  import("./pages/SignupPage").then((m) => ({ default: m.SignupPage }))
+);
+const OnboardingPage = lazy(() =>
+  import("./pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage }))
+);
+const HomePage = lazy(() =>
+  import("./pages/HomePage").then((m) => ({ default: m.HomePage }))
+);
+const MyProjectsPage = lazy(() =>
+  import("./pages/MyProjectsPage").then((m) => ({ default: m.MyProjectsPage }))
+);
+const PlanningPage = lazy(() =>
+  import("./pages/PlanningPage").then((m) => ({ default: m.PlanningPage }))
+);
+const TrackingPage = lazy(() =>
+  import("./pages/TrackingPage").then((m) => ({ default: m.TrackingPage }))
+);
+const ExpensesPage = lazy(() =>
+  import("./pages/ExpensesPage").then((m) => ({ default: m.ExpensesPage }))
+);
+const ImpactPage = lazy(() =>
+  import("./pages/ImpactPage").then((m) => ({ default: m.ImpactPage }))
+);
+const AlertsPage = lazy(() =>
+  import("./pages/AlertsPage").then((m) => ({ default: m.AlertsPage }))
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
+const UserProfilePage = lazy(() =>
+  import("./pages/UserProfilePage").then((m) => ({ default: m.UserProfilePage }))
+);
 
 function FullscreenSessionLoader({ message = "Verificando sua sessão..." }: { message?: string }) {
   return (
@@ -24,6 +52,14 @@ function FullscreenSessionLoader({ message = "Verificando sua sessão..." }: { m
         <span>{message}</span>
       </div>
     </main>
+  );
+}
+
+function LazyRoute({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<FullscreenSessionLoader message="Carregando tela..." />}>
+      {children}
+    </Suspense>
   );
 }
 
@@ -64,31 +100,38 @@ export const router = createBrowserRouter([
   {
     element: <PublicOnlyRoute />,
     children: [
-      { path: "/", element: <LandingPage /> },
-      { path: "/login", element: <LoginPage /> },
-      { path: "/cadastro", element: <SignupPage /> },
+      { path: "/", element: <LazyRoute><LandingPage /></LazyRoute> },
+      { path: "/login", element: <LazyRoute><LoginPage /></LazyRoute> },
+      { path: "/cadastro", element: <LazyRoute><SignupPage /></LazyRoute> },
     ],
   },
   {
     element: <ProtectedRoute />,
     children: [
-      { path: "/onboarding/planejamento", element: <OnboardingPage /> },
+      {
+        path: "/onboarding/planejamento",
+        element: (
+          <LazyRoute>
+            <OnboardingPage />
+          </LazyRoute>
+        ),
+      },
       {
         path: "/app",
         element: <AppLayout />,
         children: [
           { index: true, element: <AppIndexRedirect /> },
           // Exatamente as 8 seções principais da navegação
-          { path: "inicio", element: <HomePage /> },
-          { path: "obras", element: <MyProjectsPage /> },
-          { path: "planejamento", element: <PlanningPage /> },
-          { path: "acompanhamento", element: <TrackingPage /> },
-          { path: "gastos", element: <ExpensesPage /> },
-          { path: "impacto", element: <ImpactPage /> },
-          { path: "alertas", element: <AlertsPage /> },
-          { path: "configuracoes", element: <SettingsPage /> },
+          { path: "inicio", element: <LazyRoute><HomePage /></LazyRoute> },
+          { path: "obras", element: <LazyRoute><MyProjectsPage /></LazyRoute> },
+          { path: "planejamento", element: <LazyRoute><PlanningPage /></LazyRoute> },
+          { path: "acompanhamento", element: <LazyRoute><TrackingPage /></LazyRoute> },
+          { path: "gastos", element: <LazyRoute><ExpensesPage /></LazyRoute> },
+          { path: "impacto", element: <LazyRoute><ImpactPage /></LazyRoute> },
+          { path: "alertas", element: <LazyRoute><AlertsPage /></LazyRoute> },
+          { path: "configuracoes", element: <LazyRoute><SettingsPage /></LazyRoute> },
           // Perfil do Usuário independente (acessado pelo ícone da conta no topo)
-          { path: "perfil", element: <UserProfilePage /> },
+          { path: "perfil", element: <LazyRoute><UserProfilePage /></LazyRoute> },
         ],
       },
     ],

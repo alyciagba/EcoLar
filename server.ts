@@ -8,6 +8,7 @@ import {
   verifySupabaseJwt,
   type AuthenticatedContext,
 } from "./api/_lib/supabaseAuth.ts";
+import { handlePlanningProposalsRequest } from "./api/_lib/planningEngine.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +50,17 @@ app.get("/api/health", (_req, res) => {
 // Authenticated session & profile verification endpoint (shared with Vercel api/auth/me.ts)
 app.get("/api/auth/me", async (req, res) => {
   const result = await resolveAuthMe(req.headers.authorization);
+  res.setHeader("Cache-Control", "no-store");
+  res.status(result.status).json(result.body);
+});
+
+// Hybrid planning proposals generator (shared with Vercel api/ai/planning-proposals.ts)
+app.post("/api/ai/planning-proposals", async (req, res) => {
+  const result = await handlePlanningProposalsRequest(
+    req.headers.authorization,
+    req.body,
+    verifySupabaseJwt
+  );
   res.setHeader("Cache-Control", "no-store");
   res.status(result.status).json(result.body);
 });
