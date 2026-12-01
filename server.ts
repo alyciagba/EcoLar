@@ -9,6 +9,7 @@ import {
   type AuthenticatedContext,
 } from "./api/_lib/supabaseAuth.ts";
 import { handlePlanningProposalsRequest } from "./api/_lib/planningEngine.ts";
+import { handleWeatherRequest } from "./api/_lib/weatherEngine.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,6 +61,21 @@ app.post("/api/ai/planning-proposals", async (req, res) => {
     req.headers.authorization,
     req.body,
     verifySupabaseJwt
+  );
+  res.setHeader("Cache-Control", "no-store");
+  res.status(result.status).json(result.body);
+});
+
+// Real weather forecast via Open-Meteo (shared with Vercel api/weather.ts)
+app.get("/api/weather", async (req, res) => {
+  const projectId =
+    typeof req.query.projectId === "string" ? req.query.projectId : undefined;
+  const bypassCache =
+    req.query.refresh === "1" || req.query.refresh === "true";
+  const result = await handleWeatherRequest(
+    req.headers.authorization,
+    projectId,
+    { bypassCache }
   );
   res.setHeader("Cache-Control", "no-store");
   res.status(result.status).json(result.body);
