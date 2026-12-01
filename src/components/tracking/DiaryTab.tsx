@@ -39,6 +39,8 @@ interface DiaryTabProps {
   stages: StageSummaryItem[];
   entries: DiaryEntryRow[];
   signedUrls: Record<string, string>;
+  initialEditEntryId?: string | null;
+  onConsumedInitialEdit?: () => void;
   onRefresh: () => Promise<void>;
   onNotify: (message: string) => void;
 }
@@ -89,6 +91,8 @@ export function DiaryTab({
   stages,
   entries,
   signedUrls,
+  initialEditEntryId = null,
+  onConsumedInitialEdit,
   onRefresh,
   onNotify,
 }: DiaryTabProps) {
@@ -135,6 +139,17 @@ export function DiaryTab({
     setFormError(null);
     setFormOpen(true);
   };
+
+  useEffect(() => {
+    if (!initialEditEntryId) return;
+    const target = entries.find((item) => item.id === initialEditEntryId);
+    if (!target) return;
+    openEditForm(target);
+    onConsumedInitialEdit?.();
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [initialEditEntryId, entries, onConsumedInitialEdit]);
 
   const handleStageSelect = (value: string) => {
     const matched = stages.find((s) => s.stageId === value);

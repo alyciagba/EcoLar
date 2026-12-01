@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   CheckCircle2,
@@ -41,8 +41,36 @@ type TrackingSubTab = "diario" | "etapas" | "assistente" | "recomendacoes";
 
 export function TrackingPage() {
   const { user, activeProject, refreshAccountState } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<TrackingSubTab>("diario");
+  const tabParam = searchParams.get("tab");
+  const editEntryIdParam = searchParams.get("editEntryId");
+
+  const [activeTab, setActiveTab] = useState<TrackingSubTab>(() =>
+    tabParam === "etapas" ||
+    tabParam === "assistente" ||
+    tabParam === "recomendacoes"
+      ? tabParam
+      : "diario"
+  );
+
+  useEffect(() => {
+    if (
+      tabParam === "diario" ||
+      tabParam === "etapas" ||
+      tabParam === "assistente" ||
+      tabParam === "recomendacoes"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
+
+  const handleConsumeEditEntryParam = useCallback(() => {
+    if (!searchParams.has("editEntryId")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("editEntryId");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [projectRow, setProjectRow] = useState<ProjectRow | null>(null);
   const [stages, setStages] = useState<StageSummaryItem[]>([]);
   const [tasks, setTasks] = useState<ProjectTaskRow[]>([]);
@@ -307,6 +335,8 @@ export function TrackingPage() {
               stages={stages}
               entries={diaryEntries}
               signedUrls={signedUrls}
+              initialEditEntryId={editEntryIdParam}
+              onConsumedInitialEdit={handleConsumeEditEntryParam}
               onRefresh={handleRefreshAll}
               onNotify={setNotice}
             />
