@@ -1,11 +1,20 @@
 import { Navigate, Outlet, createBrowserRouter } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "./contexts/AuthContext";
+import { AppLayout } from "./components/layout/AppLayout";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { HomePage } from "./pages/HomePage";
+import { MyProjectsPage } from "./pages/MyProjectsPage";
+import { PlanningPage } from "./pages/PlanningPage";
+import { TrackingPage } from "./pages/TrackingPage";
+import { ExpensesPage } from "./pages/ExpensesPage";
+import { ImpactPage } from "./pages/ImpactPage";
+import { AlertsPage } from "./pages/AlertsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { UserProfilePage } from "./pages/UserProfilePage";
 
 function FullscreenSessionLoader({ message = "Verificando sua sessão..." }: { message?: string }) {
   return (
@@ -18,10 +27,6 @@ function FullscreenSessionLoader({ message = "Verificando sua sessão..." }: { m
   );
 }
 
-/**
- * Public routes (/, /login, /cadastro):
- * Redirect already-authenticated users directly to /app/inicio or /onboarding/planejamento.
- */
 function PublicOnlyRoute() {
   const { session, isInitializing, defaultAuthenticatedRoute } = useAuth();
 
@@ -36,10 +41,6 @@ function PublicOnlyRoute() {
   return <Outlet />;
 }
 
-/**
- * Private routes (/onboarding/planejamento, /app/*):
- * Block unauthenticated visitors and redirect them to /login.
- */
 function ProtectedRoute() {
   const { session, isInitializing } = useAuth();
 
@@ -49,19 +50,6 @@ function ProtectedRoute() {
 
   if (!session) {
     return <Navigate to="/login" replace />;
-  }
-
-  return <Outlet />;
-}
-
-/**
- * Ensures /app/inicio requires at least 1 project (otherwise sends user to /onboarding/planejamento).
- */
-function RequireProjectRoute() {
-  const { projectsCount } = useAuth();
-
-  if (projectsCount === 0) {
-    return <Navigate to="/onboarding/planejamento" replace />;
   }
 
   return <Outlet />;
@@ -85,12 +73,24 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       { path: "/onboarding/planejamento", element: <OnboardingPage /> },
-      { path: "/app", element: <AppIndexRedirect /> },
       {
-        element: <RequireProjectRoute />,
-        children: [{ path: "/app/inicio", element: <HomePage /> }],
+        path: "/app",
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <AppIndexRedirect /> },
+          // Exatamente as 8 seções principais da navegação
+          { path: "inicio", element: <HomePage /> },
+          { path: "obras", element: <MyProjectsPage /> },
+          { path: "planejamento", element: <PlanningPage /> },
+          { path: "acompanhamento", element: <TrackingPage /> },
+          { path: "gastos", element: <ExpensesPage /> },
+          { path: "impacto", element: <ImpactPage /> },
+          { path: "alertas", element: <AlertsPage /> },
+          { path: "configuracoes", element: <SettingsPage /> },
+          // Perfil do Usuário independente (acessado pelo ícone da conta no topo)
+          { path: "perfil", element: <UserProfilePage /> },
+        ],
       },
-      { path: "/app/*", element: <AppIndexRedirect /> },
     ],
   },
   {

@@ -1,140 +1,119 @@
-import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { CheckCircle2, LayoutDashboard, Leaf, Loader2, LogOut, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Building2, FolderKanban, MapPin } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { fetchAuthenticatedMe, type AuthMeResponse } from "../services/apiClient";
+import { formatBRL, WORK_TYPE_LABELS } from "../utils/formatters";
 
 export function HomePage() {
-  const { user, profile, projects, projectsCount, signOut } = useAuth();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const { profile, activeProject, projectsCount } = useAuth();
 
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [meState, setMeState] = useState<{
-    loading: boolean;
-    data: AuthMeResponse | null;
-    error: string | null;
-  }>({ loading: false, data: null, error: null });
-
-  const activeProject =
-    projects.find((p) => p.id === profile?.active_project_id) ?? projects[0] ?? null;
-
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    try {
-      await signOut();
-      navigate("/", { replace: true });
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
-
-  const handleVerifyApi = async () => {
-    setMeState({ loading: true, data: null, error: null });
-    try {
-      const data = await fetchAuthenticatedMe();
-      setMeState({ loading: false, data, error: null });
-    } catch (err) {
-      setMeState({
-        loading: false,
-        data: null,
-        error: err instanceof Error ? err.message : "Erro ao verificar sessão na API.",
-      });
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-white dark:bg-emerald-600">
-              <Leaf className="h-4 w-4" />
-            </div>
-            <span className="font-display text-lg font-bold">EcoLar Beta</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            disabled={isSigningOut}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {isSigningOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />}
-            Sair da conta
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            <LayoutDashboard className="h-4 w-4" />
-            <span>Rota protegida: {location.pathname}</span>
-          </div>
-
-          <h1 className="mt-3 font-display text-2xl font-bold">
+  if (!activeProject) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-2xl font-bold">
             Olá, {profile?.full_name ?? "Usuário"}
           </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Conta autenticada: <strong>{user?.email}</strong> · Obras cadastradas:{" "}
-            <strong className="font-mono">{projectsCount}</strong>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Cadastre sua primeira obra para acompanhar etapas, orçamento e progresso real.
           </p>
+        </div>
 
-          {activeProject && (
-            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
-              <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                Obra ativa identificada
-              </p>
-              <p className="mt-1 text-base font-bold">{activeProject.name}</p>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Situação: {activeProject.status}
-              </p>
-            </div>
-          )}
-
-          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
-            Shell autenticado da Etapa 2 para validar o redirecionamento de usuários com obra
-            cadastrada. A estrutura principal das 8 seções, o Perfil independente e o painel
-            completo de Início serão implementados nas próximas etapas.
-          </div>
-
-          <div className="mt-6">
-            <button
-              type="button"
-              onClick={() => void handleVerifyApi()}
-              disabled={meState.loading}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+        <section className="rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+          <Building2 className="mx-auto h-9 w-9 text-slate-400 dark:text-slate-500" />
+          <h2 className="mt-3 font-display text-base font-semibold">
+            Nenhuma obra cadastrada ainda
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600 dark:text-slate-400">
+            Comece cadastrando sua obra em Minhas Obras para liberar o acompanhamento.
+          </p>
+          <div className="mt-5">
+            <Link
+              to="/app/obras"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
             >
-              {meState.loading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5" />
-              )}
-              Validar sessão na API (/api/auth/me)
-            </button>
+              Ir para Minhas Obras
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-
-          {meState.data && (
-            <div className="mt-4 flex items-start gap-2 rounded-lg bg-emerald-50 p-3.5 text-xs text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <p className="font-semibold">JWT validado pelo backend com sucesso (HTTP 200).</p>
-                <p className="mt-0.5 font-mono">
-                  user={meState.data.user.id} | profile={meState.data.profile?.full_name ?? "—"} |
-                  projectsCount={meState.data.projectsCount}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {meState.error && (
-            <p className="mt-4 rounded-lg bg-red-50 p-3.5 text-xs text-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">
-              {meState.error}
-            </p>
-          )}
         </section>
-      </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            <MapPin className="h-3.5 w-3.5" />
+            <span>
+              {activeProject.city}/{activeProject.stateUf} ·{" "}
+              {WORK_TYPE_LABELS[activeProject.workType] ?? activeProject.workType} ·{" "}
+              {activeProject.areaM2} m²
+            </span>
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+            {activeProject.name}
+          </h1>
+        </div>
+
+        <Link
+          to="/app/obras"
+          className="inline-flex min-h-10 items-center gap-2 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:self-auto"
+        >
+          <FolderKanban className="h-3.5 w-3.5" />
+          Gerenciar obras ({projectsCount})
+        </Link>
+      </div>
+
+      {/* Resumo objetivo com dados reais da view v_project_overview */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Progresso geral real</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+            {activeProject.realProgressPct}%
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Etapa atual: {activeProject.currentStage}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Orçamento planejado</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">
+            {formatBRL(activeProject.totalBudget)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Definido no cadastro da obra
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Total gasto real</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">
+            {formatBRL(activeProject.totalSpent)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Saldo: {formatBRL(activeProject.remainingBudget)}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Acompanhamento</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">
+            {activeProject.pendingTasksCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Atividades pendentes · {activeProject.openAlertsCount} alerta(s) aberto(s)
+          </p>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        Os indicadores acima são consultados diretamente da view <code className="font-mono text-xs">v_project_overview</code> do
+        EcoLar-Beta, sem dados simulados. Os blocos completos de atividades, alertas prioritários e
+        resumo de impacto serão consolidados nas Etapas 4 a 7.
+      </section>
     </div>
   );
 }

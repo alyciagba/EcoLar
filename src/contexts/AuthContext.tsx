@@ -12,6 +12,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import {
   ensureUserProfile,
+  updateUserProfile,
   type ThemePreference,
   type UserProfile,
 } from "../repositories/profileRepository";
@@ -19,26 +20,29 @@ import {
   listUserProjectsForRouting,
   type ProjectSummaryForRouting,
 } from "../repositories/projectsRepository";
+import {
+  createAvatarSignedUrl,
+  deleteUserAvatar,
+  uploadOrReplaceUserAvatar,
+} from "../services/userAvatars";
 
 const THEME_STORAGE_KEY = "ecolar_theme_preference_v1";
 
-function applyThemePreference(pref: string | null | undefined) {
-  const normalized: ThemePreference =
-    pref === "escuro" || pref === "automatico" ? pref : "claro";
+function readCachedTheme(): ThemePreference {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === "escuro" || raw === "automatico" || raw === "claro") {
+      return raw;
+    }
   } catch {
     // ignore storage failures
   }
-  const prefersDark =
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const isDark =
-    normalized === "escuro" || (normalized === "automatico" && prefersDark);
-  if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", isDark);
-  }
+  return "claro";
+}
+
+function normalizeThemePreference(pref: string | null | undefined): ThemePreference {
+  if (pref === "escuro" || pref === "automatico") return pref;
+  return "claro";
 }
 
 export function mapAuthErrorMessage(error: { message: string }): string {
@@ -55,6 +59,9 @@ export function mapAuthErrorMessage(error: { message: string }): string {
     message.includes("user already registered")
   ) {
     return "Este e-mail já possui uma conta cadastrada. Tente fazer login.";
+  }
+  if (message.includes("same password") || message.includes("different from the old")) {
+    return "A nova senha precisa ser diferente da senha atual.";
   }
   if (
     message.includes("password") &&
@@ -81,8 +88,12 @@ export interface AuthContextValue {
   session: Session | null;
   user: User | null;
   profile: UserProfile | null;
+  avatarUrl: string | null;
   projects: ProjectSummaryForRouting[];
   projectsCount: number;
+  activeProject: ProjectSummaryForRouting | null;
+  themePreference: ThemePreference;
+  resolvedTheme: "light" | "dark";
   defaultAuthenticatedRoute: "/onboarding/planejamento" | "/app/inicio";
   isInitializing: boolean;
   authError: string | null;
@@ -94,6 +105,13 @@ export interface AuthContextValue {
   ) => Promise<"/onboarding/planejamento" | "/app/inicio">;
   signOut: () => Promise<void>;
   refreshAccountState: () => Promise<"/onboarding/planejamento" | "/app/inicio">;
+  setThemePreference: (pref: ThemePreference) => Promise<void>;
+  selectActiveProject: (projectId: string | null) => Promise<void>;
+  updateProfileName: (fullName: string) => Promise<UserProfile>;
+  uploadAvatar: (file: File) => Promise<void>;
+  removeAvatar: () => Promise<void>;
+  refreshAvatarUrl: () => Promise<string | null>;
+  changePassword: (newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -101,12 +119,45 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectSummaryForRouting[]>([]);
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(readCachedTheme);
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+    return false;
+  });
   const [isInitializing, setIsInitializing] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const requestVersionRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    setSystemDark(media.matches);
+    media.addEventListener("change", listener);
+    return () => media.removeEventListener("change", listener);
+  }, []);
+
+  const resolvedTheme: "light" | "dark" =
+    themePreference === "escuro" || (themePreference === "automatico" && systemDark)
+      ? "dark"
+      : "light";
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themePreference);
+    } catch {
+      // ignore storage failures
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+    }
+  }, [themePreference, resolvedTheme]);
 
   const hydrateAccount = useCallback(
     async (
@@ -118,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!nextSession) {
         setSession(null);
         setProfile(null);
+        setAvatarUrl(null);
         setProjects([]);
         setAuthError(null);
         setIsInitializing(false);
@@ -148,9 +200,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setProfile(loadedProfile);
         setProjects(loadedProjects);
-        applyThemePreference(loadedProfile.theme_preference);
-        setIsInitializing(false);
+        setThemePreferenceState(normalizeThemePreference(loadedProfile.theme_preference));
 
+        if (loadedProfile.avatar_path) {
+          const signed = await createAvatarSignedUrl(loadedProfile.avatar_path, 3600);
+          if (!controller.signal.aborted && requestVersionRef.current === version) {
+            setAvatarUrl(signed);
+          }
+        } else {
+          setAvatarUrl(null);
+        }
+
+        setIsInitializing(false);
         return loadedProjects.length > 0 ? "/app/inicio" : "/onboarding/planejamento";
       } catch (err) {
         if (controller.signal.aborted || requestVersionRef.current !== version) {
@@ -178,9 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       if (event === "INITIAL_SESSION") {
         initialResolved = true;
-        void hydrateAccount(nextSession).catch(() => {
-          // error state already captured in hydrateAccount
-        });
+        void hydrateAccount(nextSession).catch(() => {});
         return;
       }
 
@@ -194,9 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         event === "TOKEN_REFRESHED" ||
         event === "USER_UPDATED"
       ) {
-        void hydrateAccount(nextSession).catch(() => {
-          // error state already captured
-        });
+        void hydrateAccount(nextSession).catch(() => {});
       }
     });
 
@@ -209,9 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setIsInitializing(false);
           return;
         }
-        void hydrateAccount(data.session).catch(() => {
-          // error state already captured
-        });
+        void hydrateAccount(data.session).catch(() => {});
       })
       .catch(() => {
         if (!mounted || initialResolved) return;
@@ -298,7 +353,96 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return hydrateAccount(data.session);
   }, [hydrateAccount]);
 
+  const setThemePreference = useCallback(
+    async (pref: ThemePreference) => {
+      setThemePreferenceState(pref);
+      if (!session?.user.id) return;
+      const updated = await updateUserProfile(session.user.id, {
+        theme_preference: pref,
+      });
+      setProfile(updated);
+    },
+    [session?.user.id]
+  );
+
+  const selectActiveProject = useCallback(
+    async (projectId: string | null) => {
+      if (!session?.user.id) return;
+      const updated = await updateUserProfile(session.user.id, {
+        active_project_id: projectId,
+      });
+      setProfile(updated);
+    },
+    [session?.user.id]
+  );
+
+  const updateProfileName = useCallback(
+    async (fullName: string): Promise<UserProfile> => {
+      if (!session?.user.id) {
+        throw new Error("Sessão não encontrada.");
+      }
+      const trimmed = fullName.trim();
+      if (!trimmed) {
+        throw new Error("Informe um nome válido.");
+      }
+      const updated = await updateUserProfile(session.user.id, {
+        full_name: trimmed,
+      });
+      setProfile(updated);
+      return updated;
+    },
+    [session?.user.id]
+  );
+
+  const uploadAvatar = useCallback(
+    async (file: File) => {
+      if (!session?.user.id) {
+        throw new Error("Sessão não encontrada.");
+      }
+      const { avatarPath, signedUrl } = await uploadOrReplaceUserAvatar(
+        session.user.id,
+        file,
+        profile?.avatar_path ?? null
+      );
+      setProfile((prev) => (prev ? { ...prev, avatar_path: avatarPath } : prev));
+      setAvatarUrl(signedUrl);
+    },
+    [session?.user.id, profile?.avatar_path]
+  );
+
+  const removeAvatar = useCallback(async () => {
+    if (!session?.user.id) {
+      throw new Error("Sessão não encontrada.");
+    }
+    await deleteUserAvatar(session.user.id, profile?.avatar_path ?? null);
+    setProfile((prev) => (prev ? { ...prev, avatar_path: null } : prev));
+    setAvatarUrl(null);
+  }, [session?.user.id, profile?.avatar_path]);
+
+  const refreshAvatarUrl = useCallback(async (): Promise<string | null> => {
+    if (!profile?.avatar_path) return null;
+    const signed = await createAvatarSignedUrl(profile.avatar_path, 3600);
+    setAvatarUrl(signed);
+    return signed;
+  }, [profile?.avatar_path]);
+
+  const changePassword = useCallback(async (newPassword: string) => {
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) {
+      throw new Error(mapAuthErrorMessage(error));
+    }
+  }, []);
+
   const projectsCount = projects.length;
+  const activeProject = useMemo(() => {
+    if (projects.length === 0) return null;
+    return (
+      projects.find((p) => p.id === profile?.active_project_id) ?? projects[0]
+    );
+  }, [projects, profile?.active_project_id]);
+
   const defaultAuthenticatedRoute: "/onboarding/planejamento" | "/app/inicio" =
     projectsCount > 0 ? "/app/inicio" : "/onboarding/planejamento";
 
@@ -307,8 +451,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       user: session?.user ?? null,
       profile,
+      avatarUrl,
       projects,
       projectsCount,
+      activeProject,
+      themePreference,
+      resolvedTheme,
       defaultAuthenticatedRoute,
       isInitializing,
       authError,
@@ -316,12 +464,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signOut,
       refreshAccountState,
+      setThemePreference,
+      selectActiveProject,
+      updateProfileName,
+      uploadAvatar,
+      removeAvatar,
+      refreshAvatarUrl,
+      changePassword,
     }),
     [
       session,
       profile,
+      avatarUrl,
       projects,
       projectsCount,
+      activeProject,
+      themePreference,
+      resolvedTheme,
       defaultAuthenticatedRoute,
       isInitializing,
       authError,
@@ -329,6 +488,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signOut,
       refreshAccountState,
+      setThemePreference,
+      selectActiveProject,
+      updateProfileName,
+      uploadAvatar,
+      removeAvatar,
+      refreshAvatarUrl,
+      changePassword,
     ]
   );
 
