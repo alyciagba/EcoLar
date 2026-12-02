@@ -1004,6 +1004,10 @@ export type Database = {
         Args: { p_plan_id: string; p_proposal_id: string }
         Returns: Json
       }
+      delete_own_user: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

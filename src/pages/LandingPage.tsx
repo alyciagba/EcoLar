@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
@@ -12,7 +13,10 @@ import {
   ShieldCheck,
   Sprout,
   Wallet,
+  X,
 } from "lucide-react";
+
+import { ACCOUNT_DELETED_FLAG_KEY } from "../services/accountDeletion";
 
 const SOCIOENVIRONMENTAL_COMMITMENTS = [
   {
@@ -75,6 +79,37 @@ const AUDIENCE_ITEMS = [
 ];
 
 export function LandingPage() {
+  const location = useLocation();
+  const [showDeletedBanner, setShowDeletedBanner] = useState<boolean>(() => {
+    const state = location.state as { accountDeleted?: boolean } | null;
+    if (state?.accountDeleted) return true;
+    try {
+      return sessionStorage.getItem(ACCOUNT_DELETED_FLAG_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const state = location.state as { accountDeleted?: boolean } | null;
+    let flagged = Boolean(state?.accountDeleted);
+    try {
+      if (sessionStorage.getItem(ACCOUNT_DELETED_FLAG_KEY) === "1") {
+        flagged = true;
+        sessionStorage.removeItem(ACCOUNT_DELETED_FLAG_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    if (flagged) {
+      setShowDeletedBanner(true);
+      if (typeof window !== "undefined" && state?.accountDeleted) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  }, [location.state]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Navegação pública */}
@@ -113,6 +148,31 @@ export function LandingPage() {
       </header>
 
       <main>
+        {showDeletedBanner && (
+          <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-950 shadow-2xs dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+            >
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                <p className="leading-relaxed">
+                  <strong>Conta excluída permanentemente.</strong> Seus dados, obras, registros e
+                  fotografias privadas foram removidos com segurança.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeletedBanner(false)}
+                aria-label="Fechar aviso"
+                className="cursor-pointer rounded-lg p-1 text-emerald-700 transition hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:px-8">
           <div className="max-w-3xl">

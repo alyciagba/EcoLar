@@ -25,6 +25,7 @@ import {
   deleteUserAvatar,
   uploadOrReplaceUserAvatar,
 } from "../services/userAvatars";
+import { deleteOwnAccountAndData } from "../services/accountDeletion";
 
 const THEME_STORAGE_KEY = "ecolar_theme_preference_v1";
 
@@ -112,6 +113,7 @@ export interface AuthContextValue {
   removeAvatar: () => Promise<void>;
   refreshAvatarUrl: () => Promise<string | null>;
   changePassword: (newPassword: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -435,6 +437,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    if (!session?.user.id) {
+      throw new Error("Sessão não encontrada. Faça login novamente.");
+    }
+    setAuthError(null);
+    await deleteOwnAccountAndData(session.user.id, profile?.avatar_path ?? null);
+    setThemePreferenceState("claro");
+    await hydrateAccount(null);
+  }, [session?.user.id, profile?.avatar_path, hydrateAccount]);
+
   const projectsCount = projects.length;
   const activeProject = useMemo(() => {
     if (projects.length === 0) return null;
@@ -471,6 +483,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       removeAvatar,
       refreshAvatarUrl,
       changePassword,
+      deleteAccount,
     }),
     [
       session,
@@ -495,6 +508,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       removeAvatar,
       refreshAvatarUrl,
       changePassword,
+      deleteAccount,
     ]
   );
 

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
@@ -45,6 +46,7 @@ export function UserProfilePage() {
     refreshAvatarUrl,
     changePassword,
     signOut,
+    deleteAccount,
   } = useAuth();
   const navigate = useNavigate();
 
@@ -74,6 +76,11 @@ export function UserProfilePage() {
   } | null>(null);
 
   const [signingOut, setSigningOut] = useState(false);
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setFullName(profile?.full_name ?? "");
@@ -239,6 +246,53 @@ export function UserProfilePage() {
       setSigningOut(false);
     }
   };
+
+  const openDeleteModal = () => {
+    setDeleteConfirmationText("");
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (deletingAccount) return;
+    setDeleteModalOpen(false);
+    setDeleteConfirmationText("");
+    setDeleteError(null);
+  };
+
+  const isDeleteConfirmed = deleteConfirmationText.trim().toUpperCase() === "EXCLUIR";
+
+  const handleConfirmDeleteAccount = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (deletingAccount || !isDeleteConfirmed) return;
+
+    setDeleteError(null);
+    setDeletingAccount(true);
+    try {
+      await deleteAccount();
+      navigate("/", { replace: true, state: { accountDeleted: true } });
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível excluir sua conta agora. Tente novamente."
+      );
+      setDeletingAccount(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!deleteModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deletingAccount) {
+        setDeleteModalOpen(false);
+        setDeleteConfirmationText("");
+        setDeleteError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deleteModalOpen, deletingAccount]);
 
   const inputClass =
     "w-full min-h-11 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 md:text-sm";
@@ -555,6 +609,152 @@ export function UserProfilePage() {
           </button>
         </div>
       </form>
+
+      {/* Zona de perigo — Exclusão definitiva de conta */}
+      <section className="rounded-xl border border-red-200/80 bg-white p-6 dark:border-red-900/50 dark:bg-slate-900">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Zona de perigo
+              </h2>
+            </div>
+            <p className="max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Ao excluir sua conta, seu acesso, perfil, obras cadastradas, planejamentos, registros
+              do diário, gastos, alertas e fotografias privadas serão removidos de forma permanente
+              e irreversível.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={openDeleteModal}
+            className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 dark:border-red-800/80 dark:bg-slate-950 dark:text-red-400 dark:hover:bg-red-950/50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Excluir minha conta
+          </button>
+        </div>
+      </section>
+
+      {/* Modal de confirmação explícita de exclusão */}
+      {deleteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs dark:bg-black/75"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          onClick={closeDeleteModal}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3
+                    id="delete-account-modal-title"
+                    className="font-display text-base font-bold text-slate-900 dark:text-slate-100"
+                  >
+                    Excluir conta permanentemente?
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Esta ação não pode ser desfeita.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={deletingAccount}
+                aria-label="Fechar janela de confirmação"
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-red-200/80 bg-red-50/70 p-3.5 text-xs leading-relaxed text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              Todos os seus dados serão apagados definitivamente do EcoLar, incluindo{" "}
+              <strong>perfil</strong>, <strong>obras ({projectsCount})</strong>,{" "}
+              <strong>planejamentos</strong>, <strong>registros do diário</strong>,{" "}
+              <strong>gastos</strong>, <strong>alertas</strong> e{" "}
+              <strong>todas as fotos privadas</strong> armazenadas.
+            </div>
+
+            <form
+              onSubmit={(e) => void handleConfirmDeleteAccount(e)}
+              className="mt-4 space-y-4"
+            >
+              <div>
+                <label
+                  htmlFor="confirm-delete-account-input"
+                  className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Para confirmar, digite{" "}
+                  <span className="font-mono font-bold text-red-700 dark:text-red-400">
+                    EXCLUIR
+                  </span>{" "}
+                  no campo abaixo:
+                </label>
+                <input
+                  id="confirm-delete-account-input"
+                  type="text"
+                  autoComplete="off"
+                  autoFocus
+                  disabled={deletingAccount}
+                  value={deleteConfirmationText}
+                  onChange={(e) => setDeleteConfirmationText(e.target.value)}
+                  placeholder="Digite EXCLUIR"
+                  className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-base text-slate-900 outline-none transition focus:border-red-600 focus:ring-2 focus:ring-red-600/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
+                />
+              </div>
+
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                >
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  disabled={deletingAccount}
+                  className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={!isDeleteConfirmed || deletingAccount}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-600 dark:hover:bg-red-500"
+                >
+                  {deletingAccount ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Excluindo conta...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Excluir conta permanentemente
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

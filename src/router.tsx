@@ -3,6 +3,7 @@ import { Navigate, Outlet, createBrowserRouter } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { ACCOUNT_DELETED_FLAG_KEY } from "./services/accountDeletion";
 
 const LandingPage = lazy(() =>
   import("./pages/LandingPage").then((m) => ({ default: m.LandingPage }))
@@ -85,6 +86,15 @@ function ProtectedRoute() {
   }
 
   if (!session) {
+    let wasDeleted = false;
+    try {
+      wasDeleted = sessionStorage.getItem(ACCOUNT_DELETED_FLAG_KEY) === "1";
+    } catch {
+      wasDeleted = false;
+    }
+    if (wasDeleted) {
+      return <Navigate to="/" replace state={{ accountDeleted: true }} />;
+    }
     return <Navigate to="/login" replace />;
   }
 
