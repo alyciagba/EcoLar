@@ -9,12 +9,16 @@ import type {
 } from "../../repositories/projectsRepository";
 import { GOAL_LABELS, WORK_TYPE_LABELS } from "../../utils/formatters";
 import {
-  formatInitialNumber,
+  formatCurrencyInput,
+  formatDecimalInput,
+  isZeroLikeInput,
+  parseCurrencyInput,
   parseDecimalInput,
   parseIntegerInput,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
 } from "../../utils/numericInput";
+import { CurrencyInput } from "../common/CurrencyInput";
 import { StyledSelect } from "../common/StyledSelect";
 
 const PRIORITY_OPTIONS = [
@@ -99,13 +103,13 @@ export function ProjectFormModal({
     buildInitialForm(initialProject)
   );
   const [areaInput, setAreaInput] = useState<string>(() =>
-    formatInitialNumber(buildInitialForm(initialProject).area_m2)
+    formatDecimalInput(buildInitialForm(initialProject).area_m2, { emptyOnZero: true })
   );
   const [budgetInput, setBudgetInput] = useState<string>(() =>
-    formatInitialNumber(buildInitialForm(initialProject).total_budget)
+    formatCurrencyInput(buildInitialForm(initialProject).total_budget, { emptyOnZero: true })
   );
   const [beneficiariesInput, setBeneficiariesInput] = useState<string>(() =>
-    formatInitialNumber(buildInitialForm(initialProject).beneficiaries_count)
+    formatDecimalInput(buildInitialForm(initialProject).beneficiaries_count, { emptyOnZero: true })
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -124,7 +128,7 @@ export function ProjectFormModal({
     setErrorMessage(null);
 
     const parsedArea = parseDecimalInput(areaInput);
-    const parsedBudget = parseDecimalInput(budgetInput);
+    const parsedBudget = parseCurrencyInput(budgetInput);
     const parsedBeneficiaries = parseIntegerInput(beneficiariesInput);
 
     if (!form.name.trim()) {
@@ -183,7 +187,7 @@ export function ProjectFormModal({
   };
 
   const inputClass =
-    "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
+    "w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 md:text-sm";
 
   return (
     <div
@@ -272,7 +276,17 @@ export function ProjectFormModal({
               <input
                 type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 value={areaInput}
+                onFocus={() => {
+                  if (isZeroLikeInput(areaInput)) setAreaInput("");
+                }}
+                onBlur={() => {
+                  const parsed = parseDecimalInput(areaInput);
+                  if (parsed !== null && parsed > 0) {
+                    setAreaInput(formatDecimalInput(parsed));
+                  }
+                }}
                 onChange={(e) => setAreaInput(sanitizeDecimalInput(e.target.value))}
                 placeholder="Ex.: 75 ou 75,5"
                 className={`${inputClass} font-mono tabular-nums`}
@@ -281,15 +295,13 @@ export function ProjectFormModal({
 
             <div>
               <label className="mb-1 block text-xs font-semibold">
-                Orçamento planejado (R$) *
+                Orçamento planejado *
               </label>
-              <input
-                type="text"
-                inputMode="decimal"
+              <CurrencyInput
                 value={budgetInput}
-                onChange={(e) => setBudgetInput(sanitizeDecimalInput(e.target.value))}
-                placeholder="Ex.: 80000"
-                className={`${inputClass} font-mono tabular-nums`}
+                onValueChange={setBudgetInput}
+                placeholder="Ex.: 80.000,00"
+                className="dark:bg-slate-800"
               />
             </div>
 
@@ -386,7 +398,17 @@ export function ProjectFormModal({
               <input
                 type="text"
                 inputMode="numeric"
+                autoComplete="off"
                 value={beneficiariesInput}
+                onFocus={() => {
+                  if (isZeroLikeInput(beneficiariesInput)) setBeneficiariesInput("");
+                }}
+                onBlur={() => {
+                  const parsed = parseIntegerInput(beneficiariesInput);
+                  if (parsed !== null && parsed > 0) {
+                    setBeneficiariesInput(String(parsed));
+                  }
+                }}
                 onChange={(e) =>
                   setBeneficiariesInput(sanitizeIntegerInput(e.target.value))
                 }

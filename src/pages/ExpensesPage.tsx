@@ -34,10 +34,14 @@ import {
 import { aggregateExpensesByCategory } from "../services/impactCalculator";
 import { formatBRL, STAGE_OPTIONS } from "../utils/formatters";
 import {
-  formatInitialNumber,
+  formatCurrencyInput,
+  formatDecimalInput,
+  isZeroLikeInput,
+  parseCurrencyInput,
   parseDecimalInput,
   sanitizeDecimalInput,
 } from "../utils/numericInput";
+import { CurrencyInput } from "../components/common/CurrencyInput";
 import { StyledSelect } from "../components/common/StyledSelect";
 
 function buildEmptyForm(stages: StageSummaryItem[]): ManualExpenseInput {
@@ -151,8 +155,12 @@ export function ExpensesPage() {
     if (row.origin !== "manual") return;
     setEditingRow(row);
     setForm(buildFormFromExpense(row));
-    setAmountInput(formatInitialNumber(Number(row.amount_paid)));
-    setQuantityInput(row.quantity !== null ? formatInitialNumber(Number(row.quantity)) : "");
+    setAmountInput(formatCurrencyInput(Number(row.amount_paid), { emptyOnZero: true }));
+    setQuantityInput(
+      row.quantity !== null
+        ? formatDecimalInput(Number(row.quantity), { emptyOnZero: true })
+        : ""
+    );
     setFormError(null);
     setFormOpen(true);
   };
@@ -179,7 +187,7 @@ export function ExpensesPage() {
     if (!user || !activeProject) return;
     setFormError(null);
 
-    const parsedAmount = parseDecimalInput(amountInput);
+    const parsedAmount = parseCurrencyInput(amountInput);
     if (parsedAmount === null || parsedAmount <= 0) {
       setFormError("Informe um valor pago maior que zero.");
       return;
@@ -449,7 +457,7 @@ export function ExpensesPage() {
                 value={form.description}
                 onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                 placeholder="Ex.: Cimento CP-II 50kg, Tijolo cerâmico 9 furos, Frete de areia"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -466,7 +474,7 @@ export function ExpensesPage() {
                 required
                 value={form.expense_date}
                 onChange={(e) => setForm((p) => ({ ...p, expense_date: e.target.value }))}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -475,16 +483,13 @@ export function ExpensesPage() {
                 htmlFor="exp-amount"
                 className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
               >
-                Valor pago (R$) *
+                Valor pago *
               </label>
-              <input
+              <CurrencyInput
                 id="exp-amount"
-                type="text"
-                inputMode="decimal"
                 value={amountInput}
-                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                placeholder="Ex.: 1250,00"
-                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                onValueChange={setAmountInput}
+                placeholder="Ex.: 1.250,00"
               />
             </div>
 
@@ -549,7 +554,7 @@ export function ExpensesPage() {
                 value={form.supplier}
                 onChange={(e) => setForm((p) => ({ ...p, supplier: e.target.value }))}
                 placeholder="Ex.: Depósito Central"
-                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 md:text-sm"
               />
             </div>
 
@@ -564,10 +569,20 @@ export function ExpensesPage() {
                 id="exp-qty"
                 type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 value={quantityInput}
+                onFocus={() => {
+                  if (isZeroLikeInput(quantityInput)) setQuantityInput("");
+                }}
+                onBlur={() => {
+                  const parsed = parseDecimalInput(quantityInput);
+                  if (parsed !== null && parsed > 0) {
+                    setQuantityInput(formatDecimalInput(parsed));
+                  }
+                }}
                 onChange={(e) => setQuantityInput(sanitizeDecimalInput(e.target.value))}
                 placeholder="Ex.: 20 ou 2,5"
-                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-base tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 md:text-sm"
               />
             </div>
 
@@ -585,7 +600,7 @@ export function ExpensesPage() {
                 value={form.unit}
                 onChange={(e) => setForm((p) => ({ ...p, unit: e.target.value }))}
                 placeholder="Ex.: saco, m³, un"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
               <datalist id="common-expense-units">
                 {COMMON_UNITS.map((u) => (

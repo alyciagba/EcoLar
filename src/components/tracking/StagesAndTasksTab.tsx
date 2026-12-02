@@ -28,7 +28,11 @@ import {
   type TaskPriority,
 } from "../../repositories/tasksRepository";
 import { formatBRL } from "../../utils/formatters";
-import { sanitizeIntegerInput } from "../../utils/numericInput";
+import {
+  isZeroLikeInput,
+  parseIntegerInput,
+  sanitizeIntegerInput,
+} from "../../utils/numericInput";
 import { StyledSelect } from "../common/StyledSelect";
 
 interface StagesAndTasksTabProps {
@@ -262,7 +266,9 @@ export function StagesAndTasksTab({
         <div className="grid gap-4 lg:grid-cols-2">
           {stages.map((stage) => {
             const rawDraft = draftProgress[stage.stageId] ?? String(stage.progressPct);
-            const parsedNum = rawDraft.trim() === "" ? null : Math.max(0, Math.min(100, Number.parseInt(rawDraft, 10)));
+            const rawParsed = parseIntegerInput(rawDraft);
+            const parsedNum =
+              rawParsed === null ? null : Math.max(0, Math.min(100, rawParsed));
             const sliderVal = parsedNum ?? 0;
             const dirty = parsedNum !== null && parsedNum !== stage.progressPct;
             const statusMeta = STAGE_STATUS_META[stage.status];
@@ -329,15 +335,30 @@ export function StagesAndTasksTab({
                       <input
                         type="text"
                         inputMode="numeric"
+                        autoComplete="off"
                         value={rawDraft}
+                        onFocus={() => {
+                          if (isZeroLikeInput(rawDraft)) {
+                            setDraftProgress((prev) => ({ ...prev, [stage.stageId]: "" }));
+                          }
+                        }}
+                        onBlur={() => {
+                          const parsed = parseIntegerInput(rawDraft);
+                          const normalized =
+                            parsed === null
+                              ? String(stage.progressPct)
+                              : String(Math.max(0, Math.min(100, parsed)));
+                          setDraftProgress((prev) => ({
+                            ...prev,
+                            [stage.stageId]: normalized,
+                          }));
+                        }}
                         onChange={(e) => {
                           const clean = sanitizeIntegerInput(e.target.value);
-                          const clamped =
-                            clean === "" ? "" : String(Math.min(100, Number.parseInt(clean, 10)));
-                          setDraftProgress((prev) => ({ ...prev, [stage.stageId]: clamped }));
+                          setDraftProgress((prev) => ({ ...prev, [stage.stageId]: clean }));
                         }}
                         aria-label={`Percentual da etapa ${stage.stageName}`}
-                        className="w-16 rounded-lg border border-slate-300/90 bg-white px-2 py-1 text-right font-mono text-xs font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-16 rounded-lg border border-slate-300/90 bg-white px-2 py-1 text-right font-mono text-base font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-xs"
                       />
                       <span className="font-mono text-xs font-semibold text-slate-500">%</span>
                     </div>
@@ -466,7 +487,7 @@ export function StagesAndTasksTab({
                 value={taskTitle}
                 onChange={(e) => setTaskTitle(e.target.value)}
                 placeholder="Ex.: Cotar telhas claras em 3 depósitos da região"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -481,7 +502,7 @@ export function StagesAndTasksTab({
                 id="task-stage"
                 value={taskStageId}
                 onChange={(e) => setTaskStageId(e.target.value)}
-                className="py-2 text-xs"
+                className="py-2 text-base md:text-xs"
               >
                 <option value="">Geral da obra</option>
                 {stages.map((s) => (
@@ -504,7 +525,7 @@ export function StagesAndTasksTab({
                   id="task-category"
                   value={taskCategory}
                   onChange={(e) => setTaskCategory(e.target.value as TaskCategory)}
-                  className="py-2 text-xs"
+                  className="py-2 text-base md:text-xs"
                 >
                   {(Object.entries(TASK_CATEGORY_LABELS) as [TaskCategory, string][]).map(
                     ([k, label]) => (
@@ -526,7 +547,7 @@ export function StagesAndTasksTab({
                   id="task-priority"
                   value={taskPriority}
                   onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                  className="py-2 text-xs"
+                  className="py-2 text-base md:text-xs"
                 >
                   {(Object.entries(TASK_PRIORITY_LABELS) as [TaskPriority, string][]).map(
                     ([k, label]) => (
@@ -551,7 +572,7 @@ export function StagesAndTasksTab({
                 type="date"
                 value={taskDueDate}
                 onChange={(e) => setTaskDueDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-xs"
               />
             </div>
 
@@ -568,7 +589,7 @@ export function StagesAndTasksTab({
                 value={taskDescription}
                 onChange={(e) => setTaskDescription(e.target.value)}
                 placeholder="Detalhes práticos da atividade..."
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-xs"
               />
             </div>
 

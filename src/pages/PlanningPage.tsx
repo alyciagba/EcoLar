@@ -121,6 +121,9 @@ export function PlanningPage() {
         : `Planejamento inicial v${result.versionNumber} ativado com ${result.stagesCount} etapas e ${result.createdTasksCount} atividades iniciais.`
     );
     await loadPlanningData();
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   if (!activeProject) {
@@ -277,6 +280,9 @@ export function PlanningPage() {
           onClick={() => {
             setSuccessBanner(null);
             setIsReplanning(true);
+            if (typeof window !== "undefined") {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
           }}
           className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
         >

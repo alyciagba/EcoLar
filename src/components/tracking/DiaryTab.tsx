@@ -31,12 +31,12 @@ import {
   validateDiaryPhotoFile,
 } from "../../services/diaryPhotos";
 import { SafeConstructionImage } from "../SafeConstructionImage";
+import { CurrencyInput } from "../common/CurrencyInput";
 import { StyledSelect } from "../common/StyledSelect";
 import { formatBRL, STAGE_OPTIONS } from "../../utils/formatters";
 import {
-  formatInitialNumber,
-  parseDecimalInput,
-  sanitizeDecimalInput,
+  formatCurrencyInput,
+  parseCurrencyInput,
 } from "../../utils/numericInput";
 
 interface DiaryTabProps {
@@ -145,7 +145,7 @@ export function DiaryTab({
     setRemoveExistingPhoto(false);
     setForm(buildFormFromEntry(entry));
     const amt = Number(entry.amount_spent ?? 0);
-    setAmountInput(amt > 0 ? formatInitialNumber(amt) : "");
+    setAmountInput(formatCurrencyInput(amt, { emptyOnZero: true }));
     setFormError(null);
     setFormOpen(true);
   };
@@ -220,7 +220,7 @@ export function DiaryTab({
     }
 
     const parsedAmount =
-      amountInput.trim().length === 0 ? 0 : parseDecimalInput(amountInput);
+      amountInput.trim().length === 0 ? 0 : parseCurrencyInput(amountInput);
     if (parsedAmount === null || parsedAmount < 0) {
       setFormError("O valor total gasto deve ser zero ou positivo.");
       return;
@@ -351,7 +351,7 @@ export function DiaryTab({
                 required
                 value={form.entry_date}
                 onChange={(e) => setForm((p) => ({ ...p, entry_date: e.target.value }))}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -413,16 +413,14 @@ export function DiaryTab({
                 htmlFor="diary-amount"
                 className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
               >
-                Valor total gasto neste registro (R$)
+                Valor total gasto neste registro
               </label>
-              <input
+              <CurrencyInput
                 id="diary-amount"
-                type="text"
-                inputMode="decimal"
                 value={amountInput}
-                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                placeholder="0,00 (deixe vazio se sem gasto)"
-                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                onValueChange={setAmountInput}
+                emptyOnZero
+                placeholder="0,00 (vazio se sem gasto)"
               />
             </div>
 
@@ -493,7 +491,7 @@ export function DiaryTab({
                   setForm((p) => ({ ...p, activities_summary: e.target.value }))
                 }
                 placeholder="Ex.: Levantamento de 6 fiadas de alvenaria da parede leste e preparo de vergas."
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -512,7 +510,7 @@ export function DiaryTab({
                   setForm((p) => ({ ...p, materials_description: e.target.value }))
                 }
                 placeholder="Ex.: 12 sacos de cimento CP-II, 400 blocos cerâmicos, 2 m³ de areia"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -531,7 +529,7 @@ export function DiaryTab({
                   setForm((p) => ({ ...p, labor_description: e.target.value }))
                 }
                 placeholder="Ex.: 1 pedreiro + 1 ajudante (diária)"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -550,7 +548,7 @@ export function DiaryTab({
                   setForm((p) => ({ ...p, problems_found: e.target.value }))
                 }
                 placeholder="Ex.: Chuva no fim da tarde atrasou reboco; falta de lona para areia"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 
@@ -567,7 +565,7 @@ export function DiaryTab({
                 value={form.notes}
                 onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
                 placeholder="Anotações extras..."
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
 

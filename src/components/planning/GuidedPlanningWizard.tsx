@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -41,12 +41,16 @@ import {
 } from "../../services/planningService";
 import { formatBRL, GOAL_LABELS, WORK_TYPE_LABELS } from "../../utils/formatters";
 import {
-  formatInitialNumber,
+  formatCurrencyInput,
+  formatDecimalInput,
+  isZeroLikeInput,
+  parseCurrencyInput,
   parseDecimalInput,
   parseIntegerInput,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
 } from "../../utils/numericInput";
+import { CurrencyInput } from "../common/CurrencyInput";
 import { StyledSelect } from "../common/StyledSelect";
 import { ProposalComparisonView } from "./ProposalComparisonView";
 
@@ -78,19 +82,22 @@ export function GuidedPlanningWizard({
     buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot)
   );
   const [areaInput, setAreaInput] = useState<string>(() =>
-    formatInitialNumber(
-      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).area_m2
+    formatDecimalInput(
+      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).area_m2,
+      { emptyOnZero: true }
     )
   );
   const [budgetInput, setBudgetInput] = useState<string>(() =>
-    formatInitialNumber(
-      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).total_budget
+    formatCurrencyInput(
+      buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot).total_budget,
+      { emptyOnZero: true }
     )
   );
   const [beneficiariesInput, setBeneficiariesInput] = useState<string>(() =>
-    formatInitialNumber(
+    formatDecimalInput(
       buildQuestionnaireFromProject(initialProject, lastQuestionnaireSnapshot)
-        .beneficiaries_count
+        .beneficiaries_count,
+      { emptyOnZero: true }
     )
   );
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -106,6 +113,32 @@ export function GuidedPlanningWizard({
 
   const [isActivating, setIsActivating] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
+
+  const wizardTopRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedRef = useRef(false);
+  const hasProposals = generatedProposals !== null;
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (typeof window === "undefined") return;
+
+    const el = wizardTopRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const absTop = rect.top + window.scrollY;
+      // Se o wizard estiver próximo ao topo (Onboarding / Planning), exibe o cabeçalho completo da página
+      if (absTop <= 220) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        window.scrollTo({ top: Math.max(0, absTop - 80), behavior: "smooth" });
+      }
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [step, hasProposals]);
 
   const isReplan = mode === "replan";
 
@@ -132,7 +165,7 @@ export function GuidedPlanningWizard({
     targetStep: 1 | 2 | 3 | 4
   ): { form: PlanningQuestionnaireInput; error: string | null } => {
     const parsedArea = parseDecimalInput(areaInput);
-    const parsedBudget = parseDecimalInput(budgetInput);
+    const parsedBudget = parseCurrencyInput(budgetInput);
     const parsedBeneficiaries = parseIntegerInput(beneficiariesInput);
 
     if ((targetStep === 1 || targetStep === 4) && (parsedArea === null || parsedArea <= 0)) {
@@ -263,29 +296,31 @@ export function GuidedPlanningWizard({
   // Tela de comparação de propostas após geração
   if (generatedProposals) {
     return (
-      <ProposalComparisonView
-        proposals={generatedProposals}
-        generatedBy={generatedBy}
-        fallbackReason={fallbackReason}
-        selectedApproach={selectedApproach}
-        onSelectApproach={setSelectedApproach}
-        onBackToEdit={() => {
-          setGeneratedProposals(null);
-          setActivationError(null);
-          setStep(4);
-        }}
-        onRegenerate={() => void handleGenerateProposals()}
-        onConfirmActivate={() => void handleActivateProposal()}
-        isRegenerating={isGenerating}
-        isActivating={isActivating}
-        isReplan={isReplan}
-        errorMessage={activationError}
-      />
+      <div ref={wizardTopRef} className="scroll-mt-20">
+        <ProposalComparisonView
+          proposals={generatedProposals}
+          generatedBy={generatedBy}
+          fallbackReason={fallbackReason}
+          selectedApproach={selectedApproach}
+          onSelectApproach={setSelectedApproach}
+          onBackToEdit={() => {
+            setGeneratedProposals(null);
+            setActivationError(null);
+            setStep(4);
+          }}
+          onRegenerate={() => void handleGenerateProposals()}
+          onConfirmActivate={() => void handleActivateProposal()}
+          isRegenerating={isGenerating}
+          isActivating={isActivating}
+          isReplan={isReplan}
+          errorMessage={activationError}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={wizardTopRef} className="scroll-mt-20 space-y-6">
       {/* Aviso de preservação em caso de replanejamento */}
       {isReplan && (
         <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
@@ -420,7 +455,7 @@ export function GuidedPlanningWizard({
                   value={form.name}
                   onChange={(e) => updateField("name", e.target.value)}
                   placeholder="Ex.: Casa Sustentável da Família, Reforma da Cozinha..."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
                 />
               </div>
 
@@ -437,7 +472,7 @@ export function GuidedPlanningWizard({
                   value={form.city}
                   onChange={(e) => updateField("city", e.target.value)}
                   placeholder="Ex.: Campinas"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
                 />
               </div>
 
@@ -474,7 +509,7 @@ export function GuidedPlanningWizard({
                   value={form.address}
                   onChange={(e) => updateField("address", e.target.value)}
                   placeholder="Ex.: Jardim das Flores, lote 14"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
                 />
               </div>
 
@@ -509,14 +544,24 @@ export function GuidedPlanningWizard({
                   id="plan-area"
                   type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   value={areaInput}
+                  onFocus={() => {
+                    if (isZeroLikeInput(areaInput)) setAreaInput("");
+                  }}
+                  onBlur={() => {
+                    const parsed = parseDecimalInput(areaInput);
+                    if (parsed !== null && parsed > 0) {
+                      setAreaInput(formatDecimalInput(parsed));
+                    }
+                  }}
                   onChange={(e) => {
                     const sanitized = sanitizeDecimalInput(e.target.value);
                     setAreaInput(sanitized);
                     setStepError(null);
                   }}
                   placeholder="Ex.: 75 ou 75,5"
-                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-base tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 md:text-sm"
                 />
               </div>
             </div>
@@ -542,19 +587,16 @@ export function GuidedPlanningWizard({
                   htmlFor="plan-budget"
                   className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  Orçamento total previsto (R$) *
+                  Orçamento total previsto *
                 </label>
-                <input
+                <CurrencyInput
                   id="plan-budget"
-                  type="text"
-                  inputMode="decimal"
                   value={budgetInput}
-                  onChange={(e) => {
-                    setBudgetInput(sanitizeDecimalInput(e.target.value));
+                  onValueChange={(next) => {
+                    setBudgetInput(next);
                     setStepError(null);
                   }}
-                  placeholder="Ex.: 90000 ou 90000,50"
-                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                  placeholder="Ex.: 90.000,00"
                 />
               </div>
 
@@ -569,13 +611,23 @@ export function GuidedPlanningWizard({
                   id="plan-beneficiaries"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="off"
                   value={beneficiariesInput}
+                  onFocus={() => {
+                    if (isZeroLikeInput(beneficiariesInput)) setBeneficiariesInput("");
+                  }}
+                  onBlur={() => {
+                    const parsed = parseIntegerInput(beneficiariesInput);
+                    if (parsed !== null && parsed > 0) {
+                      setBeneficiariesInput(String(parsed));
+                    }
+                  }}
                   onChange={(e) => {
                     setBeneficiariesInput(sanitizeIntegerInput(e.target.value));
                     setStepError(null);
                   }}
                   placeholder="Ex.: 4"
-                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-sm tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 font-mono text-base tabular-nums text-slate-900 outline-none transition hover:border-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 md:text-sm"
                 />
               </div>
 
@@ -591,7 +643,7 @@ export function GuidedPlanningWizard({
                   type="date"
                   value={form.start_date}
                   onChange={(e) => updateField("start_date", e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
                 />
               </div>
 
@@ -609,7 +661,7 @@ export function GuidedPlanningWizard({
                   onChange={(e) =>
                     updateField("expected_end_date", e.target.value ? e.target.value : null)
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
                 />
               </div>
 
@@ -765,7 +817,7 @@ export function GuidedPlanningWizard({
                 value={form.defined_materials}
                 onChange={(e) => updateField("defined_materials", e.target.value)}
                 placeholder="Ex.: Bloco cerâmico estrutural, telha termoacústica branca, piso cerâmico claro já comprado..."
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 md:text-sm"
               />
             </div>
           </div>

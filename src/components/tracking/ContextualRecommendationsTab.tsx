@@ -20,7 +20,8 @@ import {
 } from "../../repositories/improvementsRepository";
 import type { ContextualRecommendationItem } from "../../services/contextualRecommendations";
 import { formatBRL, formatNumberBR } from "../../utils/formatters";
-import { parseDecimalInput, sanitizeDecimalInput } from "../../utils/numericInput";
+import { formatCurrencyInput, parseCurrencyInput } from "../../utils/numericInput";
+import { CurrencyInput } from "../common/CurrencyInput";
 
 interface ContextualRecommendationsTabProps {
   userId: string;
@@ -301,18 +302,15 @@ export function ContextualRecommendationsTab({
                         htmlFor={`savings-${item.slug}`}
                         className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
                       >
-                        Economia efetivamente observada em R$ (opcional)
+                        Economia efetivamente observada (opcional)
                       </label>
-                      <input
+                      <CurrencyInput
                         id={`savings-${item.slug}`}
-                        type="text"
-                        inputMode="decimal"
+                        size="compact"
+                        emptyOnZero
                         value={recordedSavingsInput}
-                        onChange={(e) =>
-                          setRecordedSavingsInput(sanitizeDecimalInput(e.target.value))
-                        }
-                        placeholder="Ex.: 450,00 (deixe vazio se ainda não mediu)"
-                        className="w-full rounded-lg border border-slate-300/90 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        onValueChange={setRecordedSavingsInput}
+                        placeholder="Ex.: 450,00 (vazio se ainda não mediu)"
                       />
                       <div className="flex justify-end gap-2">
                         <button
@@ -329,7 +327,7 @@ export function ContextualRecommendationsTab({
                           type="button"
                           disabled={isBusy}
                           onClick={() => {
-                            const parsed = parseDecimalInput(recordedSavingsInput);
+                            const parsed = parseCurrencyInput(recordedSavingsInput);
                             void handleDecision(
                               item,
                               "implementada",
@@ -393,7 +391,9 @@ export function ContextualRecommendationsTab({
                                 setImplementingSlug(item.slug);
                                 setRecordedSavingsInput(
                                   item.recordedSavings !== null
-                                    ? String(item.recordedSavings)
+                                    ? formatCurrencyInput(item.recordedSavings, {
+                                        emptyOnZero: true,
+                                      })
                                     : ""
                                 );
                               }}
