@@ -26,6 +26,8 @@ interface ProposalComparisonViewProps {
   proposals: GeneratedPlanProposal[];
   generatedBy: ProposalGeneratorMode;
   fallbackReason: string | null;
+  generationAttempt?: number;
+  regenerationNotice?: string | null;
   selectedApproach: ApproachKey;
   onSelectApproach: (key: ApproachKey) => void;
   onBackToEdit: () => void;
@@ -49,6 +51,8 @@ export function ProposalComparisonView({
   proposals,
   generatedBy,
   fallbackReason,
+  generationAttempt = 1,
+  regenerationNotice = null,
   selectedApproach,
   onSelectApproach,
   onBackToEdit,
@@ -100,6 +104,11 @@ export function ProposalComparisonView({
                 Gerado em Modo Determinístico
               </span>
             )}
+            {generationAttempt > 1 && (
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                Rodada #{generationAttempt}
+              </span>
+            )}
           </div>
           <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
             Compare as 3 propostas e escolha a melhor para sua obra
@@ -129,17 +138,36 @@ export function ProposalComparisonView({
             className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             {isRegenerating ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Gerando novas opções...
+              </>
             ) : (
-              <Sparkles className="h-3.5 w-3.5" />
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                Gerar novamente
+              </>
             )}
-            Gerar novamente
           </button>
         </div>
       </div>
 
+      {regenerationNotice && !isRegenerating && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span>{regenerationNotice}</span>
+        </div>
+      )}
+
       {/* Resumo comparativo rápido (tabela responsiva) */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div
+        className={`overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm transition-opacity duration-200 dark:border-slate-800 dark:bg-slate-900 ${
+          isRegenerating ? "opacity-60" : "opacity-100"
+        }`}
+      >
         <table className="w-full min-w-[560px] text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
             <tr>
@@ -226,7 +254,11 @@ export function ProposalComparisonView({
       </div>
 
       {/* Cards detalhados das 3 propostas */}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div
+        className={`grid gap-5 transition-opacity duration-200 lg:grid-cols-3 ${
+          isRegenerating ? "pointer-events-none opacity-60" : "opacity-100"
+        }`}
+      >
         {proposals.map((proposal) => {
           const meta = APPROACH_META[proposal.approach_key];
           const isSelected = proposal.approach_key === selectedApproach;

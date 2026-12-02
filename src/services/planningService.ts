@@ -74,11 +74,26 @@ export interface GeneratedPlanProposal {
   generated_by: ProposalGeneratorMode;
 }
 
+export interface PreviousProposalSummary {
+  approach_key: ApproachKey;
+  title: string;
+  summary: string;
+}
+
+export interface RequestPlanningProposalsOptions {
+  attempt?: number;
+  regenerationSeed?: string;
+  previousProposals?: PreviousProposalSummary[];
+  signal?: AbortSignal;
+}
+
 export interface PlanningProposalsResponse {
   ok: true;
   generated_by: ProposalGeneratorMode;
   fallback_reason: string | null;
   model: string | null;
+  attempt?: number;
+  regeneration_seed?: string;
   questionnaire_snapshot: PlanningQuestionnaireInput;
   proposals: GeneratedPlanProposal[];
 }
@@ -214,12 +229,26 @@ export function buildQuestionnaireFromProject(
 
 export function requestPlanningProposals(
   input: PlanningQuestionnaireInput,
-  signal?: AbortSignal
+  options: RequestPlanningProposalsOptions = {}
 ): Promise<PlanningProposalsResponse> {
+  const attempt = Math.max(1, Math.floor(options.attempt ?? 1));
+  const regenerationSeed =
+    options.regenerationSeed?.trim() ||
+    `plan-${attempt}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
   return apiRequest<PlanningProposalsResponse>("/api/ai/planning-proposals", {
     method: "POST",
-    body: input,
+    cache: "no-store",
+    headers: {
+      "Cache-Control": "no-cache",
+    },
+    body: {
+      ...input,
+      attempt,
+      regeneration_seed: regenerationSeed,
+      previous_proposals: options.previousProposals ?? [],
+    },
     requireAuth: true,
-    signal,
+    signal: options.signal,
   });
 }

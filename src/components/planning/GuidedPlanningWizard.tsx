@@ -37,6 +37,7 @@ import {
   type ApproachKey,
   type GeneratedPlanProposal,
   type PlanningQuestionnaireInput,
+  type PreviousProposalSummary,
   type ProposalGeneratorMode,
 } from "../../services/planningService";
 import { formatBRL, GOAL_LABELS, WORK_TYPE_LABELS } from "../../utils/formatters";
@@ -104,12 +105,18 @@ export function GuidedPlanningWizard({
   const [stepError, setStepError] = useState<string | null>(null);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationAttempt, setGenerationAttempt] = useState(0);
+  const [previousProposalsHistory, setPreviousProposalsHistory] = useState<
+    PreviousProposalSummary[]
+  >([]);
   const [generatedProposals, setGeneratedProposals] = useState<GeneratedPlanProposal[] | null>(
     null
   );
   const [generatedBy, setGeneratedBy] = useState<ProposalGeneratorMode>("deterministic");
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [selectedApproach, setSelectedApproach] = useState<ApproachKey>("equilibrada");
+  const [regenerationNotice, setRegenerationNotice] = useState<string | null>(null);
+  const [regenerationError, setRegenerationError] = useState<string | null>(null);
 
   const [isActivating, setIsActivating] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
@@ -225,40 +232,82 @@ export function GuidedPlanningWizard({
     }
   };
 
-  const handleGenerateProposals = async () => {
+  const handleGenerateProposals = async (options: { isRegeneration?: boolean } = {}) => {
+    const isRegeneration = Boolean(options.isRegeneration);
     const { form: syncedForm, error } = buildValidatedFormForStep(4);
     if (error) {
-      setStepError(error);
+      if (isRegeneration) {
+        setRegenerationError(error);
+      } else {
+        setStepError(error);
+      }
       return;
     }
     setForm(syncedForm);
 
     setStepError(null);
     setActivationError(null);
+    setRegenerationError(null);
+    setRegenerationNotice(null);
     setIsGenerating(true);
 
+    const nextAttempt = isRegeneration ? Math.max(2, generationAttempt + 1) : 1;
+    const currentSnapshotForHistory: PreviousProposalSummary[] =
+      isRegeneration && generatedProposals
+        ? generatedProposals.map((p) => ({
+            approach_key: p.approach_key,
+            title: p.title,
+            summary: p.summary,
+          }))
+        : [];
+
+    const combinedPrevious = isRegeneration
+      ? [...previousProposalsHistory, ...currentSnapshotForHistory].slice(-9)
+      : [];
+
+    const regenerationSeed = `ecolar-${nextAttempt}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+
     try {
-      const response = await requestPlanningProposals(syncedForm);
+      const response = await requestPlanningProposals(syncedForm, {
+        attempt: nextAttempt,
+        regenerationSeed,
+        previousProposals: combinedPrevious,
+      });
       setGeneratedProposals(response.proposals);
       setGeneratedBy(response.generated_by);
       setFallbackReason(response.fallback_reason);
-      // Sugere abordagem mais alinhada ao objetivo principal como seleção inicial
-      if (syncedForm.main_goal === "economizar" || syncedForm.main_goal === "evitar_desperdicio") {
-        setSelectedApproach("economica");
-      } else if (
-        syncedForm.main_goal === "reduzir_impacto" ||
-        syncedForm.main_goal === "conforto_termico"
-      ) {
-        setSelectedApproach("sustentavel");
+      setGenerationAttempt(response.attempt ?? nextAttempt);
+      setPreviousProposalsHistory(combinedPrevious);
+
+      if (isRegeneration) {
+        setRegenerationNotice(
+          `Novas 3 propostas geradas (rodada #${response.attempt ?? nextAttempt}) com abordagem e combinação de materiais atualizadas.`
+        );
       } else {
-        setSelectedApproach("equilibrada");
+        // Sugere abordagem mais alinhada ao objetivo principal como seleção inicial
+        if (syncedForm.main_goal === "economizar" || syncedForm.main_goal === "evitar_desperdicio") {
+          setSelectedApproach("economica");
+        } else if (
+          syncedForm.main_goal === "reduzir_impacto" ||
+          syncedForm.main_goal === "conforto_termico"
+        ) {
+          setSelectedApproach("sustentavel");
+        } else {
+          setSelectedApproach("equilibrada");
+        }
       }
     } catch (err) {
-      setStepError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Não foi possível gerar as propostas agora. Tente novamente."
-      );
+          : "Não foi possível gerar as propostas agora. Tente novamente.";
+      if (isRegeneration) {
+        setRegenerationError(msg);
+      } else {
+        setStepError(msg);
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -301,19 +350,25 @@ export function GuidedPlanningWizard({
           proposals={generatedProposals}
           generatedBy={generatedBy}
           fallbackReason={fallbackReason}
+          generationAttempt={generationAttempt}
+          regenerationNotice={regenerationNotice}
           selectedApproach={selectedApproach}
           onSelectApproach={setSelectedApproach}
           onBackToEdit={() => {
             setGeneratedProposals(null);
             setActivationError(null);
+            setRegenerationError(null);
+            setRegenerationNotice(null);
+            setGenerationAttempt(0);
+            setPreviousProposalsHistory([]);
             setStep(4);
           }}
-          onRegenerate={() => void handleGenerateProposals()}
+          onRegenerate={() => void handleGenerateProposals({ isRegeneration: true })}
           onConfirmActivate={() => void handleActivateProposal()}
           isRegenerating={isGenerating}
           isActivating={isActivating}
           isReplan={isReplan}
-          errorMessage={activationError}
+          errorMessage={regenerationError || activationError}
         />
       </div>
     );

@@ -73,22 +73,39 @@ export interface GeneratedPlanProposal {
   generated_by: ProposalGeneratorMode;
 }
 
+export interface PreviousProposalSummary {
+  approach_key: ApproachKey;
+  title: string;
+  summary: string;
+}
+
+export interface PlanningGenerationVariation {
+  attempt: number;
+  regeneration_seed: string;
+  previous_proposals: PreviousProposalSummary[];
+}
+
 export interface PlanningProposalsResponse {
   ok: true;
   generated_by: ProposalGeneratorMode;
   fallback_reason: string | null;
   model: string | null;
+  attempt: number;
+  regeneration_seed: string;
   questionnaire_snapshot: PlanningQuestionnaireInput;
   proposals: GeneratedPlanProposal[];
 }
 
 export interface PlanningEngineOptions {
   apiKey?: string | null;
+  model?: string | null;
   timeoutMs?: number;
+  variation?: Partial<PlanningGenerationVariation>;
   geminiTextGenerator?: (params: {
     prompt: string;
     systemInstruction: string;
     responseSchema: Schema;
+    temperature: number;
     signal: AbortSignal;
   }) => Promise<string | null>;
 }
@@ -160,7 +177,46 @@ const GOAL_LABELS: Record<MainGoal, string> = {
 };
 
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-const DEFAULT_GEMINI_TIMEOUT_MS = 7500;
+const DEFAULT_GEMINI_TIMEOUT_MS = 15000;
+
+function extractVariationFromBody(raw: unknown): PlanningGenerationVariation {
+  const defaultSeed = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (!raw || typeof raw !== "object") {
+    return { attempt: 1, regeneration_seed: defaultSeed, previous_proposals: [] };
+  }
+
+  const body = raw as Record<string, unknown>;
+  const rawAttempt = Number(body.attempt);
+  const attempt =
+    Number.isFinite(rawAttempt) && rawAttempt >= 1
+      ? Math.min(99, Math.floor(rawAttempt))
+      : 1;
+
+  const rawSeed =
+    typeof body.regeneration_seed === "string" && body.regeneration_seed.trim().length > 0
+      ? body.regeneration_seed.trim().slice(0, 80)
+      : defaultSeed;
+
+  const rawPrev = Array.isArray(body.previous_proposals) ? body.previous_proposals : [];
+  const previous_proposals: PreviousProposalSummary[] = [];
+  for (const item of rawPrev.slice(0, 9)) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const key = obj.approach_key;
+    if (key !== "economica" && key !== "equilibrada" && key !== "sustentavel") continue;
+    const title = typeof obj.title === "string" ? obj.title.trim().slice(0, 120) : "";
+    const summary = typeof obj.summary === "string" ? obj.summary.trim().slice(0, 260) : "";
+    if (title || summary) {
+      previous_proposals.push({ approach_key: key, title, summary });
+    }
+  }
+
+  return {
+    attempt,
+    regeneration_seed: rawSeed,
+    previous_proposals,
+  };
+}
 
 function roundTo100(value: number): number {
   return Math.max(0, Math.round(value / 100) * 100);
@@ -691,9 +747,429 @@ function calculateTargetWeeksFromDates(
   return Math.max(1, Math.round((end - start) / (7 * 24 * 60 * 60 * 1000)));
 }
 
+interface DeterministicVariantProfile {
+  strategyLabel: string;
+  scenarios: Record<
+    ApproachKey,
+    {
+      title: string;
+      costMultiplier: number;
+      weeksDelta: number;
+      savingsRate: number;
+      stageWeightBoosts: Record<string, number>;
+      summary: (input: PlanningQuestionnaireInput) => string;
+      goalAlignment: (input: PlanningQuestionnaireInput) => string;
+      pros: string[];
+      limitations: string[];
+      extraAssumptions: string[];
+      bonusTask?: {
+        stageName: string;
+        task: StageInitialTask;
+      };
+    }
+  >;
+}
+
+const DETERMINISTIC_VARIANTS: DeterministicVariantProfile[] = [
+  {
+    strategyLabel: "Estratégia clássica por perfil de investimento",
+    scenarios: {
+      economica: {
+        title: "Proposta Econômica — Controle Máximo de Caixa",
+        costMultiplier: 0.88,
+        weeksDelta: 0,
+        savingsRate: 0.12,
+        stageWeightBoosts: {},
+        summary: (input) =>
+          `Foco em proteger o orçamento da sua ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m² em ${input.city}/${input.state_uf}, priorizando materiais padronizados, compras fracionadas por etapa e corte de desperdício no canteiro.`,
+        goalAlignment: (input) =>
+          input.main_goal === "economizar" || input.main_goal === "evitar_desperdicio"
+            ? `Alinhamento direto ao seu objetivo principal (${GOAL_LABELS[input.main_goal]}), concentrando recursos na estrutura e na proteção contra umidade.`
+            : `Atende ao objetivo de ${GOAL_LABELS[input.main_goal]} de forma enxuta, priorizando medidas de baixo custo e deixando melhorias avançadas preparadas para fase futura.`,
+        pros: [
+          "Menor desembolso inicial entre as três rotas, reduzindo risco de falta de caixa.",
+          "Padronização de revestimentos e esquadrias facilita cotação e reduz sobras.",
+          "Mantém impermeabilização e fundação protegidas para evitar retrabalho caro.",
+          "Permite escalonar compras por etapa conforme disponibilidade financeira.",
+        ],
+        limitations: [
+          "Acabamentos mais simples e menor incorporação imediata de sistemas ecológicos.",
+          "Menor ganho imediato em conforto térmico passivo caso não haja sombreamento adicional.",
+        ],
+        extraAssumptions: [
+          "Faixa econômica considera materiais convencionais de boa durabilidade e cotação mínima em 3 fornecedores locais.",
+          "Economia potencial estimada vem da redução de perdas de canteiro e padronização de compras, não de redução de segurança estrutural.",
+        ],
+      },
+      equilibrada: {
+        title: "Proposta Equilibrada — Custo-Benefício e Conforto",
+        costMultiplier: 1.0,
+        weeksDelta: 0,
+        savingsRate: 0.09,
+        stageWeightBoosts: {},
+        summary: (input) =>
+          `Equilibra investimento inicial, conforto térmico para ${input.beneficiaries_count} morador(es) e durabilidade na sua ${WORK_TYPE_LABELS[input.work_type]} em ${input.city}/${input.state_uf}, incorporando soluções sustentáveis de retorno rápido.`,
+        goalAlignment: (input) =>
+          `Traduz o objetivo de ${GOAL_LABELS[input.main_goal]} em um plano realista que evita tanto cortes excessivos quanto gastos acima da necessidade real da obra.`,
+        pros: [
+          "Melhor relação entre custo inicial, vida útil dos materiais e conforto no uso diário.",
+          "Inclui medidas sustentáveis de alto retorno (ventilação cruzada, LED e metais economizadores).",
+          "Distribuição de etapas mais resiliente a variações de preço durante a execução.",
+          "Boa previsibilidade de cronograma sem exigir fornecedores altamente especializados.",
+        ],
+        limitations: [
+          "Exige reserva financeira um pouco maior do que a rota econômica.",
+          "Soluções de maior porte (como geração solar completa ou cisterna grande) ficam preparadas para etapa posterior.",
+        ],
+        extraAssumptions: [
+          "Faixa equilibrada assume especificação intermediária com foco em baixa manutenção e eficiência hídrica/energética básica.",
+          "Economia potencial combina redução de desperdício na obra e economia recorrente estimada de água e energia no primeiro ano.",
+        ],
+      },
+      sustentavel: {
+        title: "Proposta Sustentável — Alta Eficiência e Baixo Impacto",
+        costMultiplier: 1.1,
+        weeksDelta: 2,
+        savingsRate: 0.16,
+        stageWeightBoosts: {},
+        summary: (input) =>
+          `Maximiza eficiência térmica, economia de água e redução de resíduos na sua ${WORK_TYPE_LABELS[input.work_type]} (${input.area_m2} m²), combinando cobertura refletiva, modulação de materiais e preparo para energias limpas.`,
+        goalAlignment: (input) =>
+          input.main_goal === "reduzir_impacto" || input.main_goal === "conforto_termico"
+            ? `Alinhamento máximo ao seu objetivo principal (${GOAL_LABELS[input.main_goal]}), reduzindo calor interno, consumo de recursos e geração de entulho.`
+            : `Atende ao objetivo de ${GOAL_LABELS[input.main_goal]} com visão de médio e longo prazo, trocando um acréscimo inicial controlado por menor custo de operação e manutenção.`,
+        pros: [
+          "Maior desempenho em conforto térmico adaptado ao clima regional e menor uso de ventilação/ar-condicionado.",
+          "Incorpora preparo para captação de chuva, iluminação eficiente e materiais de menor impacto ambiental.",
+          "Redução expressiva de entulho via modulação de alvenaria e planejamento rigoroso de cortes.",
+          "Maior valorização patrimonial e menor custo recorrente de água e energia para a família.",
+        ],
+        limitations: [
+          "Investimento inicial cerca de 10% superior à referência equilibrada.",
+          "Pode exigir 1 a 2 semanas extras para cotação e entrega de materiais específicos.",
+        ],
+        extraAssumptions: [
+          "Faixa sustentável inclui telhado com melhor desempenho térmico, metais economizadores, tintas de baixo VOC e infraestrutura pronta para água de chuva/solar.",
+          "Economia potencial considera menor desperdício de obra somado à estimativa de redução nas contas de água e energia ao longo de 24 meses.",
+        ],
+      },
+    },
+  },
+  {
+    strategyLabel: "Faseamento inteligente, alvenaria racionalizada e gestão hídrica",
+    scenarios: {
+      economica: {
+        title: "Econômica Faseada — Núcleo Essencial e Compra em Lote",
+        costMultiplier: 0.86,
+        weeksDelta: -1,
+        savingsRate: 0.14,
+        stageWeightBoosts: {
+          "Planejamento e Terreno": 2,
+          "Acabamento e Pintura": -2,
+        },
+        summary: (input) =>
+          `Organiza a ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m² em entregas funcionais por prioridade, negociando pacotes fechados de insumos básicos em ${input.city}/${input.state_uf} e postergando acabamentos não essenciais.`,
+        goalAlignment: (input) =>
+          `Foca no objetivo de ${GOAL_LABELS[input.main_goal]} garantindo habitabilidade segura mais cedo e evitando gastos com materiais comprados fora de hora.`,
+        pros: [
+          "Compras programadas em lote reduzem custos de frete e ampliam poder de negociação à vista.",
+          "Concentra verba no esqueleto estrutural, cobertura e áreas molhadas prioritárias.",
+          "Reduz risco de paralisação de obra por falta de caixa no meio da execução.",
+          "Deixa pontos prontos para melhorias estéticas sem necessidade de quebrar paredes depois.",
+        ],
+        limitations: [
+          "Exige disciplina no cronograma de compras para não perder validade de cimento e argamassas.",
+          "Parte dos acabamentos decorativos fica planejada para uma segunda fase opcional.",
+        ],
+        extraAssumptions: [
+          "Estratégia faseada pressupõe entrega funcional prioritária de áreas molhadas e fechamento externo antes de detalhes estéticos.",
+          "Economia estimada considera desconto médio de compra programada e redução de fretes fracionados.",
+        ],
+        bonusTask: {
+          stageName: "Planejamento e Terreno",
+          task: {
+            title: "Montar cronograma de compras em lote por etapa",
+            description:
+              "Agrupar insumos secos e negociar entrega programada com o depósito para reduzir fretes e travar preço.",
+            category: "compra",
+            priority: "alta",
+          },
+        },
+      },
+      equilibrada: {
+        title: "Equilibrada Racionalizada — Baixa Manutenção e Precisão",
+        costMultiplier: 0.98,
+        weeksDelta: -1,
+        savingsRate: 0.11,
+        stageWeightBoosts: {
+          "Alvenaria e Estrutura": 2,
+          "Impermeabilização": 1,
+          "Reboco e Piso": -3,
+        },
+        summary: (input) =>
+          `Adota alvenaria modulada e argamassa dosada para a ${WORK_TYPE_LABELS[input.work_type]} em ${input.city}/${input.state_uf}, reduzindo espessura de reboco, agilizando a entrega e diminuindo manutenção futura para ${input.beneficiaries_count} morador(es).`,
+        goalAlignment: (input) =>
+          `Conecta ${GOAL_LABELS[input.main_goal]} à racionalização construtiva: menos desperdício de massa, paredes mais alinhadas e manutenção previsível.`,
+        pros: [
+          "Blocos modulados reduzem cortes, entulho e consumo de argamassa de revestimento.",
+          "Reforça impermeabilização em pontos críticos, evitando infiltrações e repinturas frequentes.",
+          "Cronograma mais enxuto pela menor necessidade de retrabalho entre alvenaria e reboco.",
+          "Mantém conforto diário equilibrado dentro de um orçamento controlado.",
+        ],
+        limitations: [
+          "Requer mão de obra orientada a respeitar paginação e prumo desde a primeira fiada.",
+          "Pequena elevação no custo unitário do bloco compensada na redução de reboco e perdas.",
+        ],
+        extraAssumptions: [
+          "Pressupõe conferência de prumo e paginação antes do assentamento para reduzir consumo de argamassa de reboco.",
+          "Economia potencial vem da redução de perdas de massa/blocos e menor manutenção corretiva nos primeiros anos.",
+        ],
+        bonusTask: {
+          stageName: "Alvenaria e Estrutura",
+          task: {
+            title: "Validar paginação de blocos e pontos elétricos embutidos",
+            description:
+              "Definir passagens de conduítes e caixas antes do levantamento para evitar rasgos desnecessários na alvenaria.",
+            category: "economia",
+            priority: "alta",
+          },
+        },
+      },
+      sustentavel: {
+        title: "Sustentável Bioclimática — Conforto Passivo e Água",
+        costMultiplier: 1.08,
+        weeksDelta: 1,
+        savingsRate: 0.17,
+        stageWeightBoosts: {
+          "Cobertura e Telhado": 2,
+          "Instalações Hidráulicas e Elétricas": 2,
+          "Acabamento e Pintura": -4,
+        },
+        summary: (input) =>
+          `Prioriza arquitetura passiva adaptada ao clima de ${input.city}/${input.state_uf} (${input.area_m2} m²), com beirais protetores, cobertura termoacústica, captação de água de chuva e reaproveitamento de resíduos minerais.`,
+        goalAlignment: (input) =>
+          `Potencializa ${GOAL_LABELS[input.main_goal]} reduzindo a carga térmica sem depender de equipamentos caros e diminuindo o consumo de água potável.`,
+        pros: [
+          "Beirais dimensionados e ventilação cruzada mantêm ambientes frescos de forma natural.",
+          "Sistema de calhas e cisterna compacta reaproveita água da chuva para limpeza e jardim.",
+          "Isolamento térmico no telhado reduz picos de calor e protege a estrutura da cobertura.",
+          "Menor pegada ambiental com especificação de materiais duráveis e baixa troca.",
+        ],
+        limitations: [
+          "Necessita atenção especial na definição de aberturas e caimento de calhas no projeto.",
+          "Investimento inicial cerca de 8% acima da referência equilibrada para telha e sistema pluvial.",
+        ],
+        extraAssumptions: [
+          "Estratégia bioclimática prioriza soluções passivas (sombreamento, ventilação e refletância solar) antes de sistemas mecânicos.",
+          "Economia estimada inclui redução de consumo de água potável e menor uso de ventilação artificial em 24 meses.",
+        ],
+        bonusTask: {
+          stageName: "Cobertura e Telhado",
+          task: {
+            title: "Dimensionar calhas, filtro de folhas e ponto para cisterna",
+            description:
+              "Integrar a descida de águas pluviais com reservatório compacto para uso não potável no imóvel.",
+            category: "sustentabilidade",
+            priority: "media",
+          },
+        },
+      },
+    },
+  },
+  {
+    strategyLabel: "Insumos regionais, vedação termoacústica e canteiro limpo",
+    scenarios: {
+      economica: {
+        title: "Econômica Regional — Insumos Locais e Perda Mínima",
+        costMultiplier: 0.89,
+        weeksDelta: -1,
+        savingsRate: 0.13,
+        stageWeightBoosts: {
+          "Fundação e Alicerce": 1,
+          "Reboco e Piso": 1,
+          "Cobertura e Telhado": -2,
+        },
+        summary: (input) =>
+          `Prioriza fornecedores e materiais abundantes em ${input.state_uf} para cortar fretes e prazos na ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m², combinando paginação sem desperdício e reaproveitamento de fôrmas.`,
+        goalAlignment: (input) =>
+          `Atende ao objetivo de ${GOAL_LABELS[input.main_goal]} eliminando custos ocultos com frete, atraso de entrega e quebras por falta de planejamento de cortes.`,
+        pros: [
+          "Materiais regionais garantem reposição rápida, menor frete e menor emissão no transporte.",
+          "Reaproveitamento de madeira de fôrmas e controle de traço reduzem sobras de obra.",
+          "Custo competitivo mantendo padrão estrutural confiável e execução ágil.",
+          "Fácil manutenção futura porque peças e revestimentos são encontrados localmente.",
+        ],
+        limitations: [
+          "Paleta estética mais condicionada aos produtos de linha disponíveis na região.",
+          "Menor variedade de acabamentos especiais sem elevar o orçamento previsto.",
+        ],
+        extraAssumptions: [
+          "Pressupõe priorização de depósitos e cerâmicas regionais em um raio curto para reduzir frete e atrasos.",
+          "Economia estimada considera corte de fretes extras e redução de perdas em cortes de piso e alvenaria.",
+        ],
+      },
+      equilibrada: {
+        title: "Equilibrada Termoacústica — Vedação e Conforto Interno",
+        costMultiplier: 1.02,
+        weeksDelta: 0,
+        savingsRate: 0.1,
+        stageWeightBoosts: {
+          "Cobertura e Telhado": 1,
+          "Acabamento e Pintura": 1,
+          "Fundação e Alicerce": -2,
+        },
+        summary: (input) =>
+          `Combina esquadrias bem vedadas, revestimentos claros de alta refletância e proteção contra umidade na ${WORK_TYPE_LABELS[input.work_type]} em ${input.city}/${input.state_uf}, elevando o conforto de ${input.beneficiaries_count} morador(es).`,
+        goalAlignment: (input) =>
+          `Equilibra ${GOAL_LABELS[input.main_goal]} com conforto acústico e térmico real no dia a dia, evitando reformas corretivas no curto prazo.`,
+        pros: [
+          "Esquadrias com boa vedação reduzem ruído externo, entrada de poeira e perda térmica.",
+          "Cores externas claras e proteção de fachada prolongam a vida útil da pintura.",
+          "Instalações elétricas e hidráulicas dimensionadas com folga para aparelhos eficientes.",
+          "Excelente equilíbrio entre valorização do imóvel e custo de execução.",
+        ],
+        limitations: [
+          "Custo cerca de 2% acima da linha equilibrada básica pelo reforço em esquadrias e vedação.",
+          "Esquadrias sob medida podem exigir pedido antecipado de 2 a 3 semanas.",
+        ],
+        extraAssumptions: [
+          "Considera esquadrias padronizadas de boa vedação e tintas acrílicas claras em fachadas expostas ao sol.",
+          "Economia potencial combina menor desgaste de fachada com redução gradual no gasto com climatização.",
+        ],
+      },
+      sustentavel: {
+        title: "Sustentável Energia & Resíduo Zero — Preparo Solar",
+        costMultiplier: 1.12,
+        weeksDelta: 2,
+        savingsRate: 0.18,
+        stageWeightBoosts: {
+          "Instalações Hidráulicas e Elétricas": 3,
+          "Planejamento e Terreno": 1,
+          "Reboco e Piso": -4,
+        },
+        summary: (input) =>
+          `Foca em canteiro com segregação de resíduos, infraestrutura pronta para energia fotovoltaica/aquecimento solar e tintas minerais de baixo VOC na sua ${WORK_TYPE_LABELS[input.work_type]} (${input.area_m2} m²).`,
+        goalAlignment: (input) =>
+          `Eleva ${GOAL_LABELS[input.main_goal]} ao máximo no ciclo de vida da casa, preparando o imóvel para autonomia energética e ar interno mais saudável.`,
+        pros: [
+          "Infraestrutura elétrica e de telhado pronta para energia solar evita reformas futuras.",
+          "Tintas e seladores de baixo VOC garantem ambiente interno mais saudável desde a entrega.",
+          "Gestão rigorosa de segregação de entulho reduz custos de caçamba e impacto ambiental.",
+          "Maior potencial de economia acumulada nas contas de luz e água em médio prazo.",
+        ],
+        limitations: [
+          "Exige investimento inicial cerca de 12% superior à referência equilibrada.",
+          "Demanda compatibilização prévia de telhado e quadro elétrico com padrão da concessionária.",
+        ],
+        extraAssumptions: [
+          "Inclui eletrodutos dedicados, reforço pontual de cobertura para módulos solares e metais de baixa vazão.",
+          "Economia estimada soma redução de caçambas de entulho e menor consumo mensal de energia e água em 24 meses.",
+        ],
+      },
+    },
+  },
+  {
+    strategyLabel: "Longevidade estrutural, manutenção mínima e resiliência climática",
+    scenarios: {
+      economica: {
+        title: "Econômica Essencial — Base Sólida e Expansão Futura",
+        costMultiplier: 0.87,
+        weeksDelta: 0,
+        savingsRate: 0.13,
+        stageWeightBoosts: {
+          "Impermeabilização": 2,
+          "Instalações Hidráulicas e Elétricas": 1,
+          "Acabamento e Pintura": -3,
+        },
+        summary: (input) =>
+          `Protege o que é mais caro consertar depois — fundação, impermeabilização e tubulações — na ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m², adotando acabamentos simples e fáceis de atualizar no futuro.`,
+        goalAlignment: (input) =>
+          `Responde a ${GOAL_LABELS[input.main_goal]} priorizando segurança técnica definitiva nas etapas ocultas e economia inteligente nos itens superficiais.`,
+        pros: [
+          "Zero concessão em impermeabilização e instalações embutidas, evitando quebra-quebra futuro.",
+          "Acabamentos econômicos podem ser atualizados aos poucos sem mexer na estrutura.",
+          "Menor exposição a custos emergenciais por vazamento ou infiltração.",
+          "Preserva caixa para imprevistos típicos de obra.",
+        ],
+        limitations: [
+          "Visual inicial mais minimalista até eventual atualização futura de revestimentos.",
+          "Sistemas sustentáveis complementares ficam preparados apenas em espera técnica.",
+        ],
+        extraAssumptions: [
+          "Aloca maior fatia relativa em impermeabilização e instalações embutidas em troca de acabamentos de entrada.",
+          "Economia estimada considera prevenção de patologias precoces e padronização de materiais básicos.",
+        ],
+      },
+      equilibrada: {
+        title: "Equilibrada Durável — Manutenção Mínima e Luz Natural",
+        costMultiplier: 0.99,
+        weeksDelta: 0,
+        savingsRate: 0.1,
+        stageWeightBoosts: {
+          "Impermeabilização": 2,
+          "Alvenaria e Estrutura": 1,
+          "Reboco e Piso": -3,
+        },
+        summary: (input) =>
+          `Projeta a ${WORK_TYPE_LABELS[input.work_type]} em ${input.city}/${input.state_uf} para exigir pouca manutenção ao longo dos anos, ampliando entrada de luz natural e usando revestimentos resistentes ao desgaste diário.`,
+        goalAlignment: (input) =>
+          `Aplica ${GOAL_LABELS[input.main_goal]} com foco em durabilidade prática: menos reparos, ambientes bem iluminados e conta de luz controlada.`,
+        pros: [
+          "Revestimentos cerâmicos resistentes e rejuntes adequados simplificam limpeza e conservação.",
+          "Aproveitamento de iluminação natural reduz uso de lâmpadas durante o dia.",
+          "Impermeabilização reforçada em áreas molhadas protege contra umidade e mofo.",
+          "Orçamento estável com ótima previsibilidade de mão de obra e insumos.",
+        ],
+        limitations: [
+          "Requer definição cuidadosa da posição de janelas para evitar insolação excessiva à tarde.",
+          "Não inclui equipamentos solares completos no orçamento inicial.",
+        ],
+        extraAssumptions: [
+          "Considera revestimentos de boa resistência mecânica (PEI adequado) e iluminação 100% LED.",
+          "Economia potencial combina menor custo de manutenção preventiva e redução de iluminação diurna.",
+        ],
+      },
+      sustentavel: {
+        title: "Sustentável Resiliente — Proteção Climática e Economia",
+        costMultiplier: 1.09,
+        weeksDelta: 1,
+        savingsRate: 0.17,
+        stageWeightBoosts: {
+          "Impermeabilização": 2,
+          "Cobertura e Telhado": 2,
+          "Acabamento e Pintura": -4,
+        },
+        summary: (input) =>
+          `Prepara a ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m² em ${input.city}/${input.state_uf} para chuvas fortes e ondas de calor, integrando drenagem permeável, cobertura térmica e uso eficiente de água e energia.`,
+        goalAlignment: (input) =>
+          `Integra ${GOAL_LABELS[input.main_goal]} à resiliência climática do imóvel, reduzindo vulnerabilidade a chuvas intensas e custos mensais da família.`,
+        pros: [
+          "Drenagem pluvial reforçada e áreas permeáveis evitam alagamentos e umidade na base.",
+          "Cobertura com proteção térmica e ventilação reduz impacto de ondas de calor.",
+          "Metais economizadores e preparo solar diminuem despesas fixas da casa.",
+          "Materiais de alta durabilidade reduzem geração de resíduos ao longo da vida útil.",
+        ],
+        limitations: [
+          "Exige atenção extra ao escoamento pluvial e caimento de pisos externos.",
+          "Investimento inicial cerca de 9% acima da referência equilibrada.",
+        ],
+        extraAssumptions: [
+          "Considera drenagem perimetral adequada, subcobertura/telha térmica e dispositivos economizadores de água.",
+          "Economia estimada contempla menor risco de reparos por chuva/calor e contas mensais reduzidas em 24 meses.",
+        ],
+      },
+    },
+  },
+];
+
 export function buildDeterministicProposals(
-  input: PlanningQuestionnaireInput
+  input: PlanningQuestionnaireInput,
+  variation?: Partial<PlanningGenerationVariation>
 ): GeneratedPlanProposal[] {
+  const attempt = Math.max(1, Math.floor(variation?.attempt ?? 1));
+  const variantIndex = (attempt - 1) % DETERMINISTIC_VARIANTS.length;
+  const variantProfile = DETERMINISTIC_VARIANTS[variantIndex];
+
   const baseCostPerSqm: Record<WorkType, number> = {
     construcao: 2150,
     ampliacao: 1750,
@@ -769,126 +1245,57 @@ export function buildDeterministicProposals(
 
   const stageTemplates = getStageTemplates(input.work_type);
 
-  const scenarios: Array<{
-    option_order: 1 | 2 | 3;
-    approach_key: ApproachKey;
-    title: string;
-    costMultiplier: number;
-    weeksDelta: number;
-    savingsRate: number;
-    summary: string;
-    goalAlignment: string;
-    pros: string[];
-    limitations: string[];
-    extraAssumptions: string[];
-  }> = [
-    {
-      option_order: 1,
-      approach_key: "economica",
-      title: "Proposta Econômica — Controle Máximo de Caixa",
-      costMultiplier: 0.88,
-      weeksDelta: input.main_goal === "acelerar_obra" ? -1 : 0,
-      savingsRate: 0.12,
-      summary: `Foco em proteger o orçamento da sua ${WORK_TYPE_LABELS[input.work_type]} de ${input.area_m2} m² em ${input.city}/${input.state_uf}, priorizando materiais padronizados, compras fracionadas por etapa e corte de desperdício no canteiro.`,
-      goalAlignment:
-        input.main_goal === "economizar" || input.main_goal === "evitar_desperdicio"
-          ? `Alinhamento direto ao seu objetivo principal (${GOAL_LABELS[input.main_goal]}), concentrando recursos na estrutura e na proteção contra umidade.`
-          : `Atende ao objetivo de ${GOAL_LABELS[input.main_goal]} de forma enxuta, priorizando medidas de baixo custo e deixando melhorias avançadas preparadas para fase futura.`,
-      pros: [
-        "Menor desembolso inicial entre as três rotas, reduzindo risco de falta de caixa.",
-        "Padronização de revestimentos e esquadrias facilita cotação e reduz sobras.",
-        "Mantém impermeabilização e fundação protegidas para evitar retrabalho caro.",
-        "Permite escalonar compras por etapa conforme disponibilidade financeira.",
-      ],
-      limitations: [
-        "Acabamentos mais simples e menor incorporação imediata de sistemas ecológicos.",
-        "Menor ganho imediato em conforto térmico passivo caso não haja sombreamento adicional.",
-      ],
-      extraAssumptions: [
-        "Faixa econômica considera materiais convencionais de boa durabilidade e cotação mínima em 3 fornecedores locais.",
-        "Economia potencial estimada vem da redução de perdas de canteiro e padronização de compras, não de redução de segurança estrutural.",
-      ],
-    },
-    {
-      option_order: 2,
-      approach_key: "equilibrada",
-      title: "Proposta Equilibrada — Custo-Benefício e Conforto",
-      costMultiplier: 1.0,
-      weeksDelta: 0,
-      savingsRate: 0.09,
-      summary: `Equilibra investimento inicial, conforto térmico para ${input.beneficiaries_count} morador(es) e durabilidade na sua ${WORK_TYPE_LABELS[input.work_type]} em ${input.city}/${input.state_uf}, incorporando soluções sustentáveis de retorno rápido.`,
-      goalAlignment: `Traduz o objetivo de ${GOAL_LABELS[input.main_goal]} em um plano realista que evita tanto cortes excessivos quanto gastos acima da necessidade real da obra.`,
-      pros: [
-        "Melhor relação entre custo inicial, vida útil dos materiais e conforto no uso diário.",
-        "Inclui medidas sustentáveis de alto retorno (ventilação cruzada, LED e metais economizadores).",
-        "Distribuição de etapas mais resiliente a variações de preço durante a execução.",
-        "Boa previsibilidade de cronograma sem exigir fornecedores altamente especializados.",
-      ],
-      limitations: [
-        "Exige reserva financeira um pouco maior do que a rota econômica.",
-        "Soluções de maior porte (como geração solar completa ou cisterna grande) ficam preparadas para etapa posterior.",
-      ],
-      extraAssumptions: [
-        "Faixa equilibrada assume especificação intermediária com foco em baixa manutenção e eficiência hídrica/energética básica.",
-        "Economia potencial combina redução de desperdício na obra e economia recorrente estimada de água e energia no primeiro ano.",
-      ],
-    },
-    {
-      option_order: 3,
-      approach_key: "sustentavel",
-      title: "Proposta Sustentável — Alta Eficiência e Baixo Impacto",
-      costMultiplier: 1.1,
-      weeksDelta: 2,
-      savingsRate: 0.16,
-      summary: `Maximiza eficiência térmica, economia de água e redução de resíduos na sua ${WORK_TYPE_LABELS[input.work_type]} (${input.area_m2} m²), combinando cobertura refletiva, modulação de materiais e preparo para energias limpas.`,
-      goalAlignment:
-        input.main_goal === "reduzir_impacto" || input.main_goal === "conforto_termico"
-          ? `Alinhamento máximo ao seu objetivo principal (${GOAL_LABELS[input.main_goal]}), reduzindo calor interno, consumo de recursos e geração de entulho.`
-          : `Atende ao objetivo de ${GOAL_LABELS[input.main_goal]} com visão de médio e longo prazo, trocando um acréscimo inicial controlado por menor custo de operação e manutenção.`,
-      pros: [
-        "Maior desempenho em conforto térmico adaptado ao clima regional e menor uso de ventilação/ar-condicionado.",
-        "Incorpora preparo para captação de chuva, iluminação eficiente e materiais de menor impacto ambiental.",
-        "Redução expressiva de entulho via modulação de alvenaria e planejamento rigoroso de cortes.",
-        "Maior valorização patrimonial e menor custo recorrente de água e energia para a família.",
-      ],
-      limitations: [
-        "Investimento inicial cerca de 10% superior à referência equilibrada.",
-        "Pode exigir 1 a 2 semanas extras para cotação e entrega de materiais específicos.",
-      ],
-      extraAssumptions: [
-        "Faixa sustentável inclui telhado com melhor desempenho térmico, metais economizadores, tintas de baixo VOC e infraestrutura pronta para água de chuva/solar.",
-        "Economia potencial considera menor desperdício de obra somado à estimativa de redução nas contas de água e energia ao longo de 24 meses.",
-      ],
-    },
+  const orderedApproaches: Array<{ option_order: 1 | 2 | 3; approach_key: ApproachKey }> = [
+    { option_order: 1, approach_key: "economica" },
+    { option_order: 2, approach_key: "equilibrada" },
+    { option_order: 3, approach_key: "sustentavel" },
   ];
 
-  return scenarios.map((scenario) => {
+  return orderedApproaches.map(({ option_order, approach_key }) => {
+    const scenario = variantProfile.scenarios[approach_key];
     const scenarioMid = technicalMidpoint * scenario.costMultiplier;
     const estimatedCostMin = roundTo100(scenarioMid * (1 - spreadPct));
     const estimatedCostMax = Math.max(
       estimatedCostMin,
       roundTo100(scenarioMid * (1 + spreadPct))
     );
-    const estimatedDurationWeeks = Math.max(3, baseWeeks + scenario.weeksDelta);
+    const goalWeeksAdjust =
+      approach_key === "economica" && input.main_goal === "acelerar_obra" ? -1 : 0;
+    const estimatedDurationWeeks = Math.max(
+      3,
+      baseWeeks + scenario.weeksDelta + goalWeeksAdjust
+    );
     const estimatedSavings = roundTo100(scenarioMid * scenario.savingsRate);
 
     const rawWeights = stageTemplates.map((tpl) => {
-      if (scenario.approach_key === "economica") return tpl.baseWeight + tpl.ecoDelta;
-      if (scenario.approach_key === "sustentavel") return tpl.baseWeight + tpl.sustDelta;
-      return tpl.baseWeight;
+      const base =
+        approach_key === "economica"
+          ? tpl.baseWeight + tpl.ecoDelta
+          : approach_key === "sustentavel"
+          ? tpl.baseWeight + tpl.sustDelta
+          : tpl.baseWeight;
+      const boost = scenario.stageWeightBoosts[tpl.name] ?? 0;
+      return Math.max(3, base + boost);
     });
 
     const weights = normalizeWeights(rawWeights);
     const budgetBaseForStages = input.total_budget > 0 ? input.total_budget : roundTo100(scenarioMid);
     const plannedAmounts = computeBudgetSplit(weights, budgetBaseForStages);
 
-    const stageAllocation: StageAllocationItem[] = stageTemplates.map((tpl, index) => ({
-      name: tpl.name,
-      sort_order: index,
-      weight_pct: weights[index],
-      planned_amount: plannedAmounts[index],
-      initial_tasks: tpl.tasks(input, scenario.approach_key),
-    }));
+    const stageAllocation: StageAllocationItem[] = stageTemplates.map((tpl, index) => {
+      const baseTasks = tpl.tasks(input, approach_key);
+      const bonus =
+        scenario.bonusTask && scenario.bonusTask.stageName === tpl.name
+          ? [scenario.bonusTask.task]
+          : [];
+      return {
+        name: tpl.name,
+        sort_order: index,
+        weight_pct: weights[index],
+        planned_amount: plannedAmounts[index],
+        initial_tasks: [...baseTasks, ...bonus],
+      };
+    });
 
     const limitations = [...scenario.limitations];
     const assumptions: string[] = [
@@ -928,11 +1335,11 @@ export function buildDeterministicProposals(
     }
 
     return {
-      option_order: scenario.option_order,
-      approach_key: scenario.approach_key,
+      option_order,
+      approach_key,
       title: scenario.title,
-      summary: scenario.summary,
-      goal_alignment: scenario.goalAlignment,
+      summary: scenario.summary(input),
+      goal_alignment: scenario.goalAlignment(input),
       pros: scenario.pros,
       limitations,
       estimated_cost_min: estimatedCostMin,
@@ -1001,8 +1408,14 @@ interface GeminiProposalOverlay {
 
 function buildGeminiPrompt(
   input: PlanningQuestionnaireInput,
-  deterministic: GeneratedPlanProposal[]
+  deterministic: GeneratedPlanProposal[],
+  variation: PlanningGenerationVariation
 ): { systemInstruction: string; prompt: string } {
+  const variantIndex = (variation.attempt - 1) % DETERMINISTIC_VARIANTS.length;
+  const strategyLabel = DETERMINISTIC_VARIANTS[variantIndex].strategyLabel;
+  const isRegeneration =
+    variation.attempt > 1 || variation.previous_proposals.length > 0;
+
   const systemInstruction = [
     "Você é o assistente técnico de planejamento de obras sustentáveis do EcoLar.",
     "Sua tarefa é personalizar os textos de 3 propostas já calculadas (economica, equilibrada e sustentavel) em português do Brasil claro, prático e acessível.",
@@ -1011,9 +1424,24 @@ function buildGeminiPrompt(
     "2. Se o orçamento informado estiver abaixo da faixa estimada ou faltar infraestrutura/projeto, mantenha o alerta realista em limitações.",
     "3. Retorne exatamente 3 itens no array proposals, um para cada approach_key: economica, equilibrada, sustentavel.",
     "4. Seja conciso: títulos até 70 caracteres, resumos de 2 frases, 3 a 4 vantagens, 2 a 3 limitações, 2 recomendações contextuais práticas por proposta.",
+    ...(isRegeneration
+      ? [
+          "5. REGENERAÇÃO SOLICITADA: O usuário clicou em 'Gerar novamente' buscando novas ideias. Você DEVE propor 3 alternativas GENUINAMENTE DIFERENTES das propostas anteriores em título, estratégia construtiva, escolhas de materiais, método de execução/faseamento e recomendações práticas, mantendo o mesmo orçamento e coerência com os números fornecidos.",
+        ]
+      : []),
   ].join("\n");
 
   const compactContext = {
+    rodada_geracao: {
+      attempt: variation.attempt,
+      regeneration_seed: variation.regeneration_seed,
+      foco_estrategico_desta_rodada: strategyLabel,
+    },
+    ...(variation.previous_proposals.length > 0
+      ? {
+          propostas_anteriores_nao_repetir: variation.previous_proposals,
+        }
+      : {}),
     obra: {
       nome: input.name,
       tipo: WORK_TYPE_LABELS[input.work_type],
@@ -1035,6 +1463,7 @@ function buildGeminiPrompt(
     },
     cenarios_calculados: deterministic.map((p) => ({
       approach_key: p.approach_key,
+      titulo_referencia_rodada: p.title,
       faixa_custo_min: p.estimated_cost_min,
       faixa_custo_max: p.estimated_cost_max,
       duracao_semanas: p.estimated_duration_weeks,
@@ -1046,9 +1475,13 @@ function buildGeminiPrompt(
 
   return {
     systemInstruction,
-    prompt: `Personalize as 3 propostas para esta obra sem contradizer os números calculados:\n${JSON.stringify(
-      compactContext
-    )}`,
+    prompt: isRegeneration
+      ? `Gere 3 NOVAS alternativas (rodada #${variation.attempt}, foco: ${strategyLabel}) genuinamente diferentes das propostas anteriores em abordagem, materiais e faseamento, sem contradizer os números calculados:\n${JSON.stringify(
+          compactContext
+        )}`
+      : `Personalize as 3 propostas para esta obra sem contradizer os números calculados:\n${JSON.stringify(
+          compactContext
+        )}`,
   };
 }
 
@@ -1061,13 +1494,24 @@ function cleanStringList(value: unknown, fallback: string[], maxItems = 5): stri
   return cleaned.length >= 2 ? cleaned : fallback;
 }
 
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+  }
+  return trimmed;
+}
+
 function mergeGeminiOverlay(
   deterministic: GeneratedPlanProposal[],
   rawJsonText: string
 ): GeneratedPlanProposal[] | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawJsonText);
+    parsed = JSON.parse(stripJsonCodeFences(rawJsonText));
   } catch {
     return null;
   }
@@ -1137,13 +1581,27 @@ export async function generatePlanningProposals(
   input: PlanningQuestionnaireInput,
   options: PlanningEngineOptions = {}
 ): Promise<PlanningProposalsResponse> {
-  const deterministicProposals = buildDeterministicProposals(input);
-  const timeoutMs = options.timeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
+  const variation: PlanningGenerationVariation = {
+    attempt: Math.max(1, Math.floor(options.variation?.attempt ?? 1)),
+    regeneration_seed:
+      options.variation?.regeneration_seed?.trim() ||
+      `gen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    previous_proposals: options.variation?.previous_proposals ?? [],
+  };
+
+  const deterministicProposals = buildDeterministicProposals(input, variation);
+  const envTimeout = Number(process.env.GEMINI_TIMEOUT_MS);
+  const timeoutMs =
+    options.timeoutMs ??
+    (Number.isFinite(envTimeout) && envTimeout >= 2000 ? envTimeout : DEFAULT_GEMINI_TIMEOUT_MS);
+  const resolvedModel =
+    (options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL).trim() ||
+    DEFAULT_GEMINI_MODEL;
 
   const resolvedApiKey =
     options.apiKey !== undefined
       ? (options.apiKey ?? "").trim()
-      : (process.env.GEMINI_API_KEY ?? "").trim();
+      : (process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY ?? "").trim();
 
   const hasValidKey =
     resolvedApiKey.length >= 10 &&
@@ -1151,17 +1609,27 @@ export async function generatePlanningProposals(
     !resolvedApiKey.startsWith("YOUR_");
 
   if (!options.geminiTextGenerator && !hasValidKey) {
+    console.warn(
+      `[EcoLar planningEngine] Fallback determinístico (missing_api_key) na rodada #${variation.attempt}.`
+    );
     return {
       ok: true,
       generated_by: "deterministic",
       fallback_reason: "missing_api_key",
       model: null,
+      attempt: variation.attempt,
+      regeneration_seed: variation.regeneration_seed,
       questionnaire_snapshot: input,
       proposals: deterministicProposals,
     };
   }
 
-  const { systemInstruction, prompt } = buildGeminiPrompt(input, deterministicProposals);
+  const { systemInstruction, prompt } = buildGeminiPrompt(
+    input,
+    deterministicProposals,
+    variation
+  );
+  const temperature = variation.attempt > 1 ? 0.85 : 0.4;
   const controller = new AbortController();
   let timedOut = false;
 
@@ -1178,18 +1646,19 @@ export async function generatePlanningProposals(
         prompt,
         systemInstruction,
         responseSchema: GEMINI_PERSONALIZATION_SCHEMA,
+        temperature,
         signal: controller.signal,
       });
     } else {
       const ai = new GoogleGenAI({ apiKey: resolvedApiKey });
       const response = await ai.models.generateContent({
-        model: DEFAULT_GEMINI_MODEL,
+        model: resolvedModel,
         contents: prompt,
         config: {
           systemInstruction,
           responseMimeType: "application/json",
           responseSchema: GEMINI_PERSONALIZATION_SCHEMA,
-          temperature: 0.3,
+          temperature,
           thinkingConfig: { thinkingBudget: 0 },
           abortSignal: controller.signal,
         },
@@ -1198,11 +1667,16 @@ export async function generatePlanningProposals(
     }
 
     if (!rawText) {
+      console.warn(
+        `[EcoLar planningEngine] Fallback determinístico (empty_ai_response) modelo=${resolvedModel} rodada=#${variation.attempt}.`
+      );
       return {
         ok: true,
         generated_by: "deterministic",
         fallback_reason: "empty_ai_response",
         model: null,
+        attempt: variation.attempt,
+        regeneration_seed: variation.regeneration_seed,
         questionnaire_snapshot: input,
         proposals: deterministicProposals,
       };
@@ -1210,11 +1684,16 @@ export async function generatePlanningProposals(
 
     const merged = mergeGeminiOverlay(deterministicProposals, rawText);
     if (!merged) {
+      console.warn(
+        `[EcoLar planningEngine] Fallback determinístico (invalid_ai_output) modelo=${resolvedModel} rodada=#${variation.attempt}.`
+      );
       return {
         ok: true,
         generated_by: "deterministic",
         fallback_reason: "invalid_ai_output",
         model: null,
+        attempt: variation.attempt,
+        regeneration_seed: variation.regeneration_seed,
         questionnaire_snapshot: input,
         proposals: deterministicProposals,
       };
@@ -1224,7 +1703,9 @@ export async function generatePlanningProposals(
       ok: true,
       generated_by: "hybrid_ai",
       fallback_reason: null,
-      model: DEFAULT_GEMINI_MODEL,
+      model: resolvedModel,
+      attempt: variation.attempt,
+      regeneration_seed: variation.regeneration_seed,
       questionnaire_snapshot: input,
       proposals: merged,
     };
@@ -1233,12 +1714,20 @@ export async function generatePlanningProposals(
       timedOut ||
       controller.signal.aborted ||
       (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort ? "timeout" : "provider_error";
+    const errMsg = err instanceof Error ? err.message : String(err);
+
+    console.warn(
+      `[EcoLar planningEngine] Fallback determinístico (${reason}) modelo=${resolvedModel} rodada=#${variation.attempt}: ${errMsg}`
+    );
 
     return {
       ok: true,
       generated_by: "deterministic",
-      fallback_reason: isAbort ? "timeout" : "provider_error",
+      fallback_reason: reason,
       model: null,
+      attempt: variation.attempt,
+      regeneration_seed: variation.regeneration_seed,
       questionnaire_snapshot: input,
       proposals: deterministicProposals,
     };
@@ -1282,7 +1771,19 @@ export async function handlePlanningProposalsRequest(
     };
   }
 
-  const result = await generatePlanningProposals(validated.data, options);
+  const extractedVariation = extractVariationFromBody(body);
+  const mergedVariation: PlanningGenerationVariation = {
+    attempt: options.variation?.attempt ?? extractedVariation.attempt,
+    regeneration_seed:
+      options.variation?.regeneration_seed ?? extractedVariation.regeneration_seed,
+    previous_proposals:
+      options.variation?.previous_proposals ?? extractedVariation.previous_proposals,
+  };
+
+  const result = await generatePlanningProposals(validated.data, {
+    ...options,
+    variation: mergedVariation,
+  });
   return {
     status: 200,
     body: result as unknown as Record<string, unknown>,
