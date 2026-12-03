@@ -9,6 +9,7 @@ import {
   Hammer,
   HeartHandshake,
   Leaf,
+  PlayCircle,
   Recycle,
   ShieldCheck,
   Sprout,
@@ -288,6 +289,50 @@ export function LandingPage() {
                   </article>
                 );
               })}
+            </div>
+          </div>
+        </section>
+
+        {/* Vídeo de apresentação */}
+        <section
+          aria-labelledby="video-apresentacao-heading"
+          className="border-b border-slate-200/80 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-950"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+              <div className="max-w-xl lg:col-span-6">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                  <PlayCircle className="h-3.5 w-3.5" />
+                  Apresentação em vídeo
+                </p>
+                <h2
+                  id="video-apresentacao-heading"
+                  className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl"
+                >
+                  Conheça a proposta da EcoLar AI
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
+                  Assista à apresentação rápida para entender como a EcoLar AI combina planejamento
+                  inteligente, controle real de orçamento e práticas sustentáveis para ajudar
+                  famílias a construir e reformar com mais clareza, menos desperdício e impacto
+                  positivo no dia a dia.
+                </p>
+                <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                  Vídeo vertical com narração em áudio — pressione play para assistir com som.
+                </p>
+              </div>
+
+              <div className="lg:col-span-6">
+                <div className="mx-auto aspect-[9/16] w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-950 shadow-lg shadow-slate-900/10 dark:border-slate-800 dark:shadow-black/40">
+                  <video
+                    src="/videos/ecolar-apresentacao.mp4"
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </section>
