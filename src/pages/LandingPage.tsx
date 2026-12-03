@@ -329,7 +329,7 @@ export function LandingPage() {
                     controls
                     playsInline
                     preload="metadata"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full bg-slate-950 object-contain [&:fullscreen]:bg-black [&:fullscreen]:object-contain [&:-webkit-full-screen]:bg-black [&:-webkit-full-screen]:object-contain"
                   />
                 </div>
               </div>
